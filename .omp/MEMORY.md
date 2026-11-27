@@ -27,7 +27,7 @@ Cập nhật lần cuối: 2026-11-28
 - Trả lời tiếng Việt. Dev/preview cục bộ: `npm run dev` (`vite`) hoặc `npm run build && npx vite preview --host 127.0.0.1 --port 4173` (cần `vercel dev` + env Turso để chạy `/api/*`).
 - Kiểm tra: `npm run typecheck` (`tsconfig.app.json` + `tsconfig.api.json`), `npm test` (`vitest run`: `logic.test.ts`, `migrate.test.ts`, `sync.test.ts`), `npm run build`, `impeccable detect --json`, headless browser (`1440×900`, `1280×800`, `768×900`, `375×812`, `320×660`; dọn `localStorage`/`indexedDB` trước/sau đo).
 - Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`, `node_modules`, `dist`, `*.db`, `*.db-shm`, `*.db-wal`; nhánh chính `main`, repo GitHub `MinhNam07/Duely`.
-- Deploy: Vercel project `duely` (team `nam-duong-tea`), Production URL `https://duely-two.vercel.app`, build `npm run build` → `dist/`, cần env `TURSO_DATABASE_URL` & `TURSO_AUTH_TOKEN`.
+- Deploy: Vercel Production URL `https://duely-gold.vercel.app` (trước: `https://duely-two.vercel.app` thuộc project `duely`, đổi ngày 2026-11-28), build `npm run build` → `dist/`, env `TURSO_DATABASE_URL` & `TURSO_AUTH_TOKEN` đã bật.
 
 ## Tiêu chí "xong"
 - Mở `index.html` thấy Calm Workspace tháng hiện tại với dữ liệu thật (`calendar.deadlines.v2` / migrate `v1`); thêm/sửa/xong/xóa/dời deadline; `Lên lại kế hoạch` quá hạn; `Danh sách việc` & tìm kiếm đúng; `<960px` bottom dock + Quick-Add mượt không tràn ngang ở 375px/320px; `#plan=` chỉ xem; xuất/nhập JSON & `.ics`; Sáng/Tối; offline trên localhost/https; `node --test` và `impeccable detect` đạt.
