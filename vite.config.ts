@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
       filename: "sw.js",
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["Duely.png", "duely-192.png", "duely-512.png", "duely-apple-180.png"],
+      includeAssets: ["duely-logo-64.png", "duely-logo-180.png", "duely-logo-192.png", "duely-logo-512.png"],
       manifest: {
         id: "./",
         name: "Duely",
@@ -54,21 +54,21 @@ export default defineConfig(({ mode }) => {
         background_color: "#F7F7F5",
         theme_color: "#F7F7F5",
         icons: [
-          { src: "duely-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-          { src: "duely-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "duely-logo-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "duely-logo-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
         ],
         shortcuts: [
           {
             name: "Thêm deadline",
             short_name: "Thêm",
             url: "./?action=new",
-            icons: [{ src: "duely-192.png", sizes: "192x192", type: "image/png" }],
+            icons: [{ src: "duely-logo-192.png", sizes: "192x192", type: "image/png" }],
           },
           {
             name: "Hôm nay",
             short_name: "Hôm nay",
             url: "./?action=today",
-            icons: [{ src: "duely-192.png", sizes: "192x192", type: "image/png" }],
+            icons: [{ src: "duely-logo-192.png", sizes: "192x192", type: "image/png" }],
           },
         ],
         share_target: {
@@ -83,6 +83,7 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
+        globIgnores: ["**/node_modules/**/*", "Duely-Logo.png"],
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

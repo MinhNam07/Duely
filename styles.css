@@ -164,6 +164,7 @@ svg { flex: none; }
   letter-spacing: -0.015em;
   white-space: nowrap;
 }
+.app-logo { width: 28px; height: 28px; vertical-align: middle; margin-right: 8px; }
 #btnToday { display: none; }
 
 .telem { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
