@@ -99,6 +99,10 @@ interface NavigatorWithStandalone extends Navigator {
       ctrl.stepView(delta);
       return;
     }
+    if (ctrl.range()) {
+      ctrl.moveView(delta);
+      return;
+    }
     if (!isMobile() || s.rangeMode) {
       ctrl.moveView(delta);
       return;
@@ -292,16 +296,14 @@ interface NavigatorWithStandalone extends Navigator {
     },
     onRangePreview(r) {
       const s = ctrl.getState();
-      for (const containerId of ["grid", "yearGrid"]) {
-        const box = document.getElementById(containerId);
-        if (!box) continue;
-        for (const cell of box.querySelectorAll<HTMLElement>("[data-k]")) {
-          const k = cell.dataset.k || "";
-          cell.classList.toggle("sel", k === s.sel || k === s.end);
-          cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
-          cell.classList.toggle("rng-start", !!(r && k === r[0]));
-          cell.classList.toggle("rng-end", !!(r && k === r[1]));
-        }
+      const containerId = s.calView === "year" ? "yearGrid" : "grid";
+      const box = document.getElementById(containerId);
+      if (box) for (const cell of box.querySelectorAll<HTMLElement>("[data-k]")) {
+        const k = cell.dataset.k || "";
+        cell.classList.toggle("sel", k === s.sel || k === s.end);
+        cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
+        cell.classList.toggle("rng-start", !!(r && k === r[0]));
+        cell.classList.toggle("rng-end", !!(r && k === r[1]));
       }
       $("appRoot").dataset.range = r || s.rangeMode ? "1" : "0";
       renderRangeModule(ctx);

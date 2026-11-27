@@ -506,6 +506,16 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 }
 .rescue-btn:hover { background: var(--ov-wash); }
 
+.cal-center, .cal-stage { position: relative; overflow: hidden; }
+.cal-stage { touch-action: pan-y pinch-zoom; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.cal-stage::before, .cal-stage::after { content: ""; position: absolute; top: 0; bottom: 0; width: 28px; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .18s ease; display: flex; align-items: center; justify-content: center; }
+.cal-stage::before { left: 0; background: linear-gradient(90deg, var(--blue-wash), transparent); }
+.cal-stage::after { right: 0; background: linear-gradient(270deg, var(--blue-wash), transparent); }
+.cal-stage[data-edge="prev"]::before, .cal-stage[data-edge="next"]::after { opacity: 1; }
+.cal-stage[data-edge="prev"]::before { content: "‹"; color: var(--blue); font-size: 26px; line-height: 1; text-align: center; }
+.cal-stage[data-edge="next"]::after { content: "›"; color: var(--blue); font-size: 26px; line-height: 1; text-align: center; }
+.cal-stage.is-sliding { transition: transform .2s ease; }
+@media (prefers-reduced-motion: reduce) { .cal-stage, .cal-stage::before, .cal-stage::after { transition: none !important; } }
 /* Calendar */
 .cal-center .mod-head {
   display: flex;
@@ -683,6 +693,7 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   user-select: none;
   -webkit-user-select: none;
 }
+.cell { touch-action: pan-y pinch-zoom; }
 .grid.is-range-mode { touch-action: none; }
 .cell {
   container: cell / inline-size;
@@ -700,12 +711,13 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   cursor: pointer;
   min-width: 0;
 }
+.cell, .ycell { -webkit-touch-callout: none; }
 .cell:hover { background: var(--cell-hover); }
 .cell.other { background: var(--cell-other); color: var(--faint-text); }
 .cell.other .c-num { color: var(--faint-text); font-weight: 500; }
 .cell.rng, .cell.rng:hover { background: var(--blue-wash); }
 .cell.sel { box-shadow: inset 0 0 0 2px var(--blue); z-index: 2; }
-.grid.is-dragging .cell { cursor: crosshair; }
+.cal-center.is-dragging .cell { cursor: crosshair; -webkit-touch-callout: none; }
 
 .c-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .c-num {
@@ -826,9 +838,10 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   user-select: none;
   -webkit-user-select: none;
 }
+.ycell { touch-action: pan-y pinch-zoom; }
 .year-grid[hidden] { display: none; }
 .year-grid.is-range-mode { touch-action: none; }
-.year-grid.is-dragging .ycell { cursor: crosshair; }
+.cal-center.is-dragging .ycell { cursor: crosshair; -webkit-touch-callout: none; }
 .ymonth {
   border: 1px solid var(--edge);
   border-radius: var(--r-sm);
@@ -1684,6 +1697,7 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
   /* Calendar footer: only while counting a range */
   #appRoot[data-range="0"] .cal-bar-foot { display: none; }
+  #appRoot[data-dragging="1"] .cal-bar-foot { display: flex; }
   .cal-bar-foot { padding: 8px 10px; background: var(--blue-wash); border-top-color: var(--blue-bd); }
   .cal-bar-foot .legend, .cal-bar-foot .foot-hint, .cal-bar-foot .foot-actions { display: none; }
   .foot-mob { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; }

@@ -1337,93 +1337,6 @@ export function createController(hooks: ControllerHooks) {
     }
   }
 
-  function bindGridDrag(
-    gridEl: HTMLElement | null,
-    opts: { onDragEnd?: (r: [string, string] | null) => void } = {}
-  ): () => void {
-    if (!gridEl) return () => {};
-    let active = false;
-    let anchorKey: string | null = null;
-    let lastKey: string | null = null;
-    let isDragging = false;
-    let suppressClick = false;
-    let touchDrag = false;
-
-    const onMove = (e: PointerEvent) => {
-      if (!active || !anchorKey) return;
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      const cell = under && under.closest ? (under.closest("[data-k]") as HTMLElement | null) : null;
-      if (!cell || !gridEl.contains(cell)) return;
-      const targetKey = cell.dataset.k;
-      if (!targetKey) return;
-      if (targetKey !== anchorKey) isDragging = true;
-      if (isDragging) {
-        if (e.cancelable) e.preventDefault();
-        if (targetKey !== lastKey) {
-          lastKey = targetKey;
-          setRangePreview(anchorKey, targetKey);
-        }
-      }
-    };
-
-    const cleanup = (finish: boolean) => {
-      if (!active) return;
-      const wasDragging = isDragging;
-      active = false;
-      isDragging = false;
-      touchDrag = false;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      gridEl.classList.remove("is-dragging");
-      if (wasDragging) {
-        suppressClick = true;
-        setTimeout(() => {
-          suppressClick = false;
-        }, 40);
-        if (finish && opts.onDragEnd) opts.onDragEnd(range());
-        else if (finish) renderAll();
-      }
-    };
-
-    const onUp = () => cleanup(true);
-    const onCancel = () => cleanup(false);
-
-    const onDown = (e: PointerEvent) => {
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      const target = e.target as Element | null;
-      if (target && target.closest && target.closest("[data-no-drag]")) return;
-      const cell = target && target.closest ? (target.closest("[data-k]") as HTMLElement | null) : null;
-      if (!cell || !gridEl.contains(cell)) return;
-      if (e.pointerType === "touch" && !rangeMode) return;
-      active = true;
-      touchDrag = e.pointerType === "touch";
-      anchorKey = cell.dataset.k || null;
-      lastKey = anchorKey;
-      isDragging = false;
-      gridEl.classList.add("is-dragging");
-      if (touchDrag && e.cancelable) e.preventDefault();
-      window.addEventListener("pointermove", onMove, { passive: false });
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onCancel);
-    };
-
-    const onClickCapture = (e: MouseEvent) => {
-      if (suppressClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        suppressClick = false;
-      }
-    };
-
-    gridEl.addEventListener("pointerdown", onDown);
-    gridEl.addEventListener("click", onClickCapture, true);
-    return () => {
-      gridEl.removeEventListener("pointerdown", onDown);
-      gridEl.removeEventListener("click", onClickCapture, true);
-      cleanup(false);
-    };
-  }
 
   function buildRowRefocus(row: HTMLElement): string[] {
     const ul = row.closest("ul.dlist") as HTMLElement | null;
@@ -1777,7 +1690,6 @@ export function createController(hooks: ControllerHooks) {
     say,
     syncNow: (trigger: "auto" | "manual" = "manual") => syncClient.syncNow(trigger),
     getSyncStatus: () => syncClient.getStatus(),
-    bindGridDrag,
     bindShortcuts,
     renderAll,
   };

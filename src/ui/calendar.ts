@@ -1,3 +1,4 @@
+import { clampPointToRect, getEdgeDir, shouldCommitSwipe } from "./gesture";
 import {
   addDays,
   allTags,
@@ -526,12 +527,7 @@ export function createMonthPicker(ctx: UiContext) {
 }
 
 export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: string): void {
-  const stepMap: Record<string, number> = {
-    ArrowLeft: -1,
-    ArrowRight: 1,
-    ArrowUp: -7,
-    ArrowDown: 7,
-  };
+  const stepMap: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
   elGrid.addEventListener("keydown", (e) => {
     const step = stepMap[e.key];
     if (step === undefined) return;
@@ -541,40 +537,119 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     setRefocus([itemSel + '[data-k="' + k + '"]']);
     ctx.ctrl.select(k, e.shiftKey);
   });
-  ctx.ctrl.bindGridDrag(elGrid, { onDragEnd: () => ctx.actions.render() });
-
-  let swipe: { id: number; x: number; y: number } | null = null;
+  const center = $("calCenter");
+  if (center.dataset.gesturesBound) return;
+  center.dataset.gesturesBound = "1";
+  const stage = $("calStage");
+  type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; dragging: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
+  let g: Gesture | null = null;
   let suppressClick = false;
-  elGrid.addEventListener("pointerdown", (e) => {
-    if (e.pointerType !== "touch" || ctx.ctrl.getState().rangeMode) return;
-    if (swipe && swipe.id !== e.pointerId) {
-      swipe = null;
+  let slideTimer: number | undefined;
+  const clearSlide = () => {
+    if (slideTimer !== undefined) { window.clearTimeout(slideTimer); slideTimer = undefined; }
+    stage.classList.remove("is-sliding");
+  };
+  const activeGrid = () => ctx.ctrl.getState().calView === "year" ? $("yearGrid") : $("grid");
+  const clearEdge = () => { if (!g) return; if (g.timer) window.clearTimeout(g.timer); if (g.edgeTimer) window.clearTimeout(g.edgeTimer); if (g.edgeRepeat) window.clearInterval(g.edgeRepeat); g.timer = g.edgeTimer = g.edgeRepeat = undefined; g.edge = null; stage.removeAttribute("data-edge"); };
+  const cleanup = (finish: boolean, keepSlide = false) => {
+    if (!g) return;
+    const cur = g;
+    clearEdge();
+    g = null;
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onCancel);
+    if (!keepSlide) { clearSlide(); stage.style.transform = ""; }
+    center.classList.remove("is-dragging");
+    $("appRoot").dataset.dragging = "0";
+    if (finish && (cur.dragging || cur.swipeAxis === "x")) {
+      suppressClick = true;
+      window.setTimeout(() => { suppressClick = false; }, 60);
+    }
+    if (finish && cur.dragging) ctx.actions.render();
+  };
+  const cellAt = (x: number, y: number) => {
+    const grid = activeGrid();
+    const [cx, cy] = clampPointToRect(x, y, grid.getBoundingClientRect());
+    const node = document.elementFromPoint(cx, cy)?.closest<HTMLElement>("[data-k]");
+    return node && grid.contains(node) ? node : null;
+  };
+  const updateEdge = () => {
+    if (!g?.dragging) return;
+    const rect = activeGrid().getBoundingClientRect();
+    const edge = getEdgeDir(g.lastX, g.lastY, rect, Math.min(28, rect.width * .08));
+    if (edge === g.edge) return;
+    clearEdge(); if (!edge) return;
+    g.edge = edge; stage.dataset.edge = edge;
+    const flip = () => {
+      if (!g || !g.anchor || g.edge !== edge) return;
+      ctx.ctrl.stepView(edge === "next" ? 1 : -1);
+      requestAnimationFrame(() => {
+        if (!g || !g.anchor || g.edge !== edge) return;
+        const target = cellAt(g.lastX, g.lastY);
+        if (target?.dataset.k) ctx.ctrl.setRangePreview(g.anchor, target.dataset.k);
+      });
+    };
+    g.edgeTimer = window.setTimeout(() => { flip(); if (g) g.edgeRepeat = window.setInterval(flip, 650); }, 450);
+  };
+  const onMove = (e: PointerEvent) => {
+    if (!g || e.pointerId !== g.id) return;
+    g.lastX = e.clientX; g.lastY = e.clientY;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y, dist = Math.hypot(dx, dy);
+    if (g.timer && dist > 8) { window.clearTimeout(g.timer); g.timer = undefined; }
+    if (e.pointerType === "touch" && !g.dragging && !ctx.ctrl.getState().rangeMode && g.swipeAxis !== "x" && Math.abs(dx) > 10 && Math.abs(dx) > 1.25 * Math.abs(dy)) g.swipeAxis = "x";
+    if (g.swipeAxis === "x" || g.dragging) { if (e.cancelable) e.preventDefault(); if (g.swipeAxis === "x" && !g.dragging) stage.style.transform = `translateX(${dx}px)`; }
+    if (g.dragging) updateEdge();
+    const cell = cellAt(e.clientX, e.clientY);
+    const mouseDrag = e.pointerType === "mouse" && !!g.anchor && dist > 4;
+    if (cell?.dataset.k && g.anchor && (g.dragging || mouseDrag || (g.anchor !== cell.dataset.k && e.pointerType !== "touch"))) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; ctx.ctrl.setRangePreview(g.anchor, cell.dataset.k); updateEdge(); }
+  };
+  const onUp = (e: PointerEvent) => {
+    if (!g || e.pointerId !== g.id) return;
+    const dx = e.clientX - g.x;
+    const dt = Math.max(1, performance.now() - g.t);
+    if (!g.dragging && g.swipeAxis === "x") {
+      if (shouldCommitSwipe(dx, e.clientY - g.y, dt)) {
+        const dir = dx < 0 ? 1 : -1;
+        ctx.actions.stepMonth(dir);
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          clearSlide();
+          stage.style.transform = `translateX(${dir > 0 ? 36 : -36}px)`;
+          void stage.offsetWidth;
+          stage.classList.add("is-sliding");
+          stage.style.transform = "";
+          slideTimer = window.setTimeout(clearSlide, 220);
+          cleanup(true, true);
+        } else {
+          stage.style.transform = "";
+          cleanup(true);
+        }
+      } else {
+        clearSlide();
+        stage.classList.add("is-sliding");
+        stage.style.transform = "";
+        slideTimer = window.setTimeout(clearSlide, 220);
+        cleanup(true, true);
+      }
       return;
     }
-    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    cleanup(true);
+  };
+  const onCancel = (e: PointerEvent) => { if (g && e.pointerId === g.id) cleanup(false); };
+  center.addEventListener("pointerdown", (e) => {
+    if (g || (e.pointerType === "mouse" && e.button !== 0) || document.querySelector("dialog[open]") || ctx.actions.isMonthPickerOpen()) return;
+    clearSlide();
+    stage.style.transform = "";
+    const target = e.target as Element;
+    if (target.closest("button:not([data-k]), input, a, select, [data-no-drag], .cal-nav, .cal-head-meta, .cal-bar-foot")) return;
+    const cell = target.closest<HTMLElement>("[data-k]");
+    const s = ctx.ctrl.getState();
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, anchor: cell?.dataset.k || null, dragging: false, swipeAxis: null, edge: null, t: performance.now() };
+    if (cell && e.pointerType === "touch" && !s.rangeMode) g.timer = window.setTimeout(() => { if (!g || g.anchor === null) return; g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; const hint = $("calFoot").querySelector<HTMLElement>(".foot-mob > span"); if (hint) hint.textContent = "Đang chọn khoảng — kéo qua ngày khác hoặc ra mép để đổi tháng"; navigator.vibrate?.(12); ctx.ctrl.setRangePreview(g.anchor, g.anchor); }, 350);
+    if (cell && e.pointerType === "touch" && s.rangeMode) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; }
+    window.addEventListener("pointermove", onMove, { passive: false }); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onCancel);
   });
-  elGrid.addEventListener("pointerup", (e) => {
-    if (!swipe || e.pointerId !== swipe.id) return;
-    const dx = e.clientX - swipe.x;
-    const dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) < 48 || Math.abs(dx) <= 1.4 * Math.abs(dy)) return;
-    suppressClick = true;
-    setTimeout(() => {
-      suppressClick = false;
-    }, 40);
-    ctx.actions.stepMonth(dx < 0 ? 1 : -1);
-  });
-  elGrid.addEventListener("pointercancel", () => {
-    swipe = null;
-  });
-  elGrid.addEventListener(
-    "click",
-    (e) => {
-      if (!suppressClick) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
-    true,
-  );
+  center.addEventListener("click", (e) => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; } }, true);
+  window.addEventListener("touchmove", (e) => { if (g && (g.dragging || g.swipeAxis === "x") && e.cancelable) e.preventDefault(); }, { passive: false });
+  window.addEventListener("blur", () => cleanup(false)); document.addEventListener("visibilitychange", () => { if (document.hidden) cleanup(false); });
 }
