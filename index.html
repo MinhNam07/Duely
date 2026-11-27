@@ -22,12 +22,8 @@
 <div class="app" id="appRoot" data-mob="cal" data-range="0" data-search="0">
   <header class="cmdbar">
     <div class="cmd-main">
-      <h1 class="month-title" id="monthTitle">Tháng 11, 2026</h1>
-      <div class="nav-grp" role="group" aria-label="Điều hướng tháng">
-        <button type="button" class="nav-ico" id="btnPrev" aria-label="Tháng trước"></button>
-        <button type="button" id="btnToday">Hôm nay</button>
-        <button type="button" class="nav-ico" id="btnNext" aria-label="Tháng sau"></button>
-      </div>
+      <h1 class="app-title">Lịch Deadline</h1>
+      <button type="button" id="btnToday">Hôm nay</button>
       <button type="button" class="mob-ico" id="btnMobSearch" aria-label="Tìm kiếm" aria-expanded="false" aria-controls="cmdSearch"></button>
     </div>
 
@@ -65,10 +61,15 @@
 
     <section class="mod cal-center" aria-label="Lịch tháng">
       <div class="mod-head">
-        <button type="button" class="mob-ico" id="calPrev" aria-label="Tháng trước"></button>
-        <h2 id="calModHeading">Tháng này</h2>
-        <span class="c-more" id="calModCount"></span>
-        <button type="button" class="mob-ico" id="calNext" aria-label="Tháng sau"></button>
+        <div class="cal-nav" role="group" aria-label="Điều hướng tháng">
+          <button type="button" class="cal-step" id="calPrev"></button>
+          <button type="button" class="cal-month-btn" id="btnMonthPicker" aria-expanded="false" aria-haspopup="dialog" aria-controls="monthPicker"></button>
+          <button type="button" class="cal-step" id="calNext"></button>
+        </div>
+        <div class="cal-head-meta">
+          <span class="c-more" id="calModCount"></span>
+          <button type="button" class="cal-today" id="calToday">Hôm nay</button>
+        </div>
       </div>
       <div class="cal-dows" aria-hidden="true">
         <span>CN</span><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span>
@@ -110,6 +111,17 @@
   </section>
 
   <div class="statusbar" id="statusBar" role="status" aria-live="polite"></div>
+  <div id="monthPicker" class="mp-pop" role="dialog" aria-label="Chọn tháng và năm" hidden>
+    <div class="mp-head">
+      <button type="button" class="mp-ybtn" id="mpPrevYear" aria-label="Năm trước"></button>
+      <span class="mp-year" id="mpYear"></span>
+      <button type="button" class="mp-ybtn" id="mpNextYear" aria-label="Năm sau"></button>
+    </div>
+    <div class="mp-grid" id="mpGrid" role="group" aria-label="Chọn tháng"></div>
+    <div class="mp-foot">
+      <button type="button" class="mp-today" id="mpGoCurrent">Về hôm nay</button>
+    </div>
+  </div>
 </div>
 
 <nav class="mob-dock" id="mobDock" aria-label="Điều hướng di động">

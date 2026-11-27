@@ -206,8 +206,6 @@
   }
 
   // ---- Gắn icon tĩnh ----
-  $("btnPrev").append(svgIcon("prev", 14));
-  $("btnNext").append(svgIcon("next", 14));
   document.querySelector(".cmd-search").prepend(svgIcon("search", 14));
   $("clearSearch").append(svgIcon("close", 13));
   $("toolsSummary").append(chevronIcon(14));
@@ -216,8 +214,8 @@
   $("btnExport").prepend(svgIcon("download", 14));
   $("btnImport").prepend(svgIcon("upload", 14));
   $("btnMobSearch").append(svgIcon("search", 18));
-  $("calPrev").append(svgIcon("prev", 18));
-  $("calNext").append(svgIcon("next", 18));
+  $("mpPrevYear").append(svgIcon("prev", 14));
+  $("mpNextYear").append(svgIcon("next", 14));
   $("dockCalIco").append(svgIcon("calendar", 20));
   $("dockAgendaIco").prepend(listIcon(20));
   $("dockToolsIco").append(svgIcon("sliders", 20));
@@ -906,6 +904,7 @@
         if (document.querySelector("dialog[open]")) return;
         const active = document.activeElement;
         const inInput = active && active.matches && active.matches("input, textarea, select, [contenteditable]");
+        const mpOpen = !document.getElementById("monthPicker")?.hidden;
         if (e.key === "Escape") {
           if (typeof callbacks.onEscape === "function") {
             callbacks.onEscape(inInput, active);
@@ -917,7 +916,15 @@
           return;
         }
         if (inInput) return;
-        if (e.key === "n" || e.key === "N") {
+        if (!e.shiftKey && (e.key === "[" || e.key === "PageUp")) {
+          e.preventDefault();
+          if (typeof callbacks.prevMonth === "function") callbacks.prevMonth();
+        } else if (!e.shiftKey && (e.key === "]" || e.key === "PageDown")) {
+          e.preventDefault();
+          if (typeof callbacks.nextMonth === "function") callbacks.nextMonth();
+        } else if (mpOpen) {
+          return;
+        } else if (e.key === "n" || e.key === "N") {
           e.preventDefault();
           if (typeof callbacks.focusAdd === "function") callbacks.focusAdd();
         } else if (e.key === "t" || e.key === "T") {
@@ -937,6 +944,8 @@
     const isBusy = () => {
       if (editingId) return true;
       if (document.querySelector("dialog[open]")) return true;
+      const mp = document.getElementById("monthPicker");
+      if (mp && !mp.hidden) return true;
       const a = document.activeElement;
       return !!(a && ((a.matches && a.matches("input, select, textarea")) || (a.closest && a.closest(".insp-add-form, .compact-form"))));
     };
@@ -1044,7 +1053,7 @@
       }
       const show = !!(msg || lastUndo) && !toastHidden;
       bar.className = "statusbar" + (err ? " err" : "") + (show ? " has-msg" : "");
-      const nodes = [el("span", { text: msg || "Phím tắt: N thêm · T hôm nay · / tìm kiếm · kéo chuột qua lưới để đếm khoảng." })];
+      const nodes = [el("span", { text: msg || "Phím tắt: [ ] đổi tháng · N thêm · T hôm nay · / tìm kiếm · kéo chuột qua lưới để đếm khoảng." })];
       if (lastUndo) {
         nodes.push(el("button", {
           type: "button",
@@ -1129,7 +1138,6 @@
         onclick: () => goAgenda("done"),
       }, "Đã xong ", el("b", { text: String(doneCnt) }))
     );
-    $("monthTitle").textContent = "Tháng " + (s.view.m + 1) + ", " + s.view.y;
     $("gotoDate").value = s.sel;
     $("btnNew").hidden = s.readonly;
     $("btnImport").hidden = s.readonly;
@@ -1497,10 +1505,23 @@
     const startKey = DL.key(new Date(s.view.y, s.view.m, 1 - first.getDay()));
     const r = ctrl.range();
 
-    $("calModHeading").textContent = "Tháng " + (s.view.m + 1) + " năm " + s.view.y;
+    const prevDate = new Date(s.view.y, s.view.m - 1, 1);
+    const nextDate = new Date(s.view.y, s.view.m + 1, 1);
+    const calPrevBtn = $("calPrev");
+    calPrevBtn.replaceChildren(svgIcon("prev", 14), el("span", { text: "T" + (prevDate.getMonth() + 1) }));
+    calPrevBtn.setAttribute("aria-label", "Tháng trước: Tháng " + (prevDate.getMonth() + 1) + ", " + prevDate.getFullYear());
+    const mpBtn = $("btnMonthPicker");
+    mpBtn.replaceChildren(el("span", { text: "Tháng " + (s.view.m + 1) + ", " + s.view.y }), chevronIcon(14));
+    mpBtn.setAttribute("aria-label", "Chọn tháng và năm, đang xem Tháng " + (s.view.m + 1) + " năm " + s.view.y);
+    const calNextBtn = $("calNext");
+    calNextBtn.replaceChildren(el("span", { text: "T" + (nextDate.getMonth() + 1) }), svgIcon("next", 14));
+    calNextBtn.setAttribute("aria-label", "Tháng sau: Tháng " + (nextDate.getMonth() + 1) + ", " + nextDate.getFullYear());
     const monthPrefix = s.view.y + "-" + DL.pad(s.view.m + 1);
     const monthCount = s.data.filter(it => it.date.startsWith(monthPrefix)).length;
-    $("calModCount").textContent = monthCount + " deadline trong tháng";
+    $("calModCount").textContent = isMobile()
+      ? monthCount + " deadline trong tháng" + (s.rangeMode ? "" : " · vuốt để đổi")
+      : monthCount + " deadline trong tháng";
+    if (!mpEl.hidden) renderMonthPicker();
 
     const keys = [];
     for (let i = 0; i < cellCount; i++) keys.push(DL.addDays(startKey, i));
@@ -2231,6 +2252,78 @@
     if (target && target.isConnected && target.getClientRects().length > 0) target.focus();
   });
 
+  // ---- Popover chọn Tháng / Năm ----
+  const mpEl = $("monthPicker");
+  const btnMonthPicker = $("btnMonthPicker");
+  let pickerYear = new Date().getFullYear();
+  const isMonthPickerOpen = () => !mpEl.hidden;
+
+  function renderMonthPicker() {
+    const s = ctrl.getState();
+    const stats = ctrl.monthStats(pickerYear);
+    $("mpYear").textContent = String(pickerYear);
+    $("mpGrid").replaceChildren(...stats.map(st => el("button", {
+      type: "button",
+      class: "mp-m",
+      "aria-pressed": pickerYear === s.view.y && st.m === s.view.m ? "true" : "false",
+      "aria-label": "Tháng " + (st.m + 1) + " năm " + pickerYear + (st.total ? ", " + st.total + " việc" : ""),
+      onclick: () => {
+        ctrl.jumpMonth(pickerYear, st.m);
+        closeMonthPicker(true);
+      },
+    }, el("span", { text: st.label }), st.hasToday ? el("span", { class: "mb-now", title: "Tháng hiện tại" }) : null)));
+  }
+
+  function positionMonthPicker() {
+    const rect = btnMonthPicker.getBoundingClientRect();
+    const popW = mpEl.offsetWidth || 296;
+    const popH = mpEl.offsetHeight || 280;
+    let left = rect.left + (rect.width - popW) / 2;
+    left = Math.max(10, Math.min(left, window.innerWidth - popW - 10));
+    let top = rect.bottom + 6;
+    if (top + popH > window.innerHeight - 10) {
+      const above = rect.top - popH - 6;
+      top = above >= 10 ? above : Math.max(10, window.innerHeight - popH - 10);
+    }
+    mpEl.style.left = Math.round(left) + "px";
+    mpEl.style.top = Math.round(top) + "px";
+  }
+
+  function openMonthPicker() {
+    closeTools(false);
+    pickerYear = ctrl.getState().view.y;
+    renderMonthPicker();
+    mpEl.hidden = false;
+    btnMonthPicker.setAttribute("aria-expanded", "true");
+    positionMonthPicker();
+    const cur = mpEl.querySelector('.mp-m[aria-pressed="true"]');
+    if (cur) cur.focus();
+    else $("mpPrevYear").focus();
+  }
+
+  function closeMonthPicker(restoreFocus) {
+    if (mpEl.hidden) return false;
+    mpEl.hidden = true;
+    btnMonthPicker.setAttribute("aria-expanded", "false");
+    if (restoreFocus) btnMonthPicker.focus();
+    return true;
+  }
+
+  btnMonthPicker.addEventListener("click", () => {
+    if (isMonthPickerOpen()) closeMonthPicker(false);
+    else openMonthPicker();
+  });
+  $("mpPrevYear").addEventListener("click", () => { pickerYear--; renderMonthPicker(); });
+  $("mpNextYear").addEventListener("click", () => { pickerYear++; renderMonthPicker(); });
+  $("mpGoCurrent").addEventListener("click", () => {
+    ctrl.goToday();
+    closeMonthPicker(true);
+  });
+  document.addEventListener("click", e => {
+    if (isMonthPickerOpen() && !mpEl.contains(e.target) && !btnMonthPicker.contains(e.target)) {
+      closeMonthPicker(false);
+    }
+  });
   function render() {
     renderCmdBar();
     renderLeftRail();
@@ -2241,11 +2334,14 @@
   }
 
   // ---- Sự kiện điều khiển ----
-  $("btnPrev").addEventListener("click", () => stepMonth(-1));
-  $("btnNext").addEventListener("click", () => stepMonth(1));
-  $("calPrev").addEventListener("click", () => stepMonth(-1));
-  $("calNext").addEventListener("click", () => stepMonth(1));
-  $("btnToday").addEventListener("click", () => ctrl.goToday());
+  $("calPrev").addEventListener("click", () => { closeMonthPicker(false); stepMonth(-1); });
+  $("calNext").addEventListener("click", () => { closeMonthPicker(false); stepMonth(1); });
+  $("calToday").addEventListener("click", () => { closeMonthPicker(false); ctrl.goToday(); });
+  $("btnToday").addEventListener("click", () => {
+    closeMonthPicker(false);
+    if (isMobile()) mobTab = "cal";
+    ctrl.goToday();
+  });
   $("gotoDate").addEventListener("change", e => {
     if (DL.validKey(e.target.value)) { ctrl.gotoDate(e.target.value); closeTools(false); }
   });
@@ -2288,6 +2384,7 @@
 
   for (const [id, tab] of [["dockCal", "cal"], ["dockAgenda", "agenda"], ["dockTools", "tools"]]) {
     $(id).addEventListener("click", () => {
+      closeMonthPicker(false);
       mobTab = tab;
       render();
       window.scrollTo(0, 0);
@@ -2366,7 +2463,10 @@
     focusAdd,
     goToday: () => ctrl.goToday(),
     focusSearch,
+    prevMonth: () => { closeMonthPicker(false); stepMonth(-1); },
+    nextMonth: () => { closeMonthPicker(false); stepMonth(1); },
     onEscape: (inInput, active) => {
+      if (closeMonthPicker(true)) return;
       if (closeTools(true)) return;
       if (inInput && active.id === "globalSearch" && ctrl.getState().searchQuery) {
         active.value = "";
@@ -2386,6 +2486,7 @@
   });
 
   function handleViewportChange() {
+    closeMonthPicker(false);
     if (clockDlg.open) {
       clockDlg.classList.remove("is-popover");
       clockDlg.close();

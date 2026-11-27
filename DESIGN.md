@@ -115,7 +115,7 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
 **Font:** `ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif` với `font-variant-numeric: tabular-nums`.
 
 ### Hierarchy
-- **Display** (`24px`, `700`, `1.15`, `-0.02em`; mobile `20px`): tiêu đề tháng trên command bar.
+- **Display** (`20px`, `700`, `1.15`, `-0.015em`; mobile `18px`): tiêu đề ứng dụng `Lịch Deadline` trên command bar.
 - **Figure** (`22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); kết quả đếm khoảng `18px`.
 - **Module Title** (`14px`, `650`): tiêu đề các thẻ Bento và dải 12 tháng.
 - **Body** (`14px`, `400`, `1.45`; dòng danh sách `13.5px`): tên việc, nút, nội dung dialog.
@@ -123,10 +123,10 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
 
 ## Layout & Responsive
 
-- **Command bar trên cùng:** tiêu đề tháng, cụm điều hướng (`‹`, `Hôm nay`, `›`), ô tìm kiếm toàn cục (`/`), popover `Công cụ` (`Đi tới ngày`, `Chia sẻ`, `Xuất JSON`, `Nhập JSON`, `Chỉ xem`), nút `+ Deadline`, và hàng telemetry pills (`Quá hạn N`, `7 ngày tới N`, `Đã xong N`).
+- **Command bar trên cùng:** tiêu đề `Lịch Deadline` (trên mobile kèm nút `Hôm nay` và tìm kiếm), ô tìm kiếm toàn cục (`/`), popover `Công cụ` (`Đi tới ngày`, `Chia sẻ`, `Xuất JSON`, `Nhập JSON`, `Chỉ xem`), nút `+ Deadline`, và hàng telemetry pills (`Quá hạn N`, `7 ngày tới N`, `Đã xong N`).
 - **Desktop (`>= 1200px`):** Bento 3 cột `320px minmax(0, 1fr) 320px`:
   - Trái: Thẻ `Quá hạn` (ẩn khi không có) + `Agenda` (4 bộ lọc `Cần làm`, `Quá hạn`, `Mở`, `Xong` + lọc nhãn + `Dọn đã xong`).
-  - Giữa: Lịch tháng 7 cột (bắt đầu Chủ nhật), chân lưới có chú giải nhãn bấm lọc nhanh và nút `Đếm khoảng`.
+  - Giữa: Lịch tháng 7 cột (bắt đầu Chủ nhật); đầu thẻ có cụm điều hướng tháng thống nhất (`‹ T{prev}`, nút `Tháng X, YYYY ▾` mở popover chọn tháng/năm, `T{next} ›`), số lượng deadline trong tháng và nút `Hôm nay` (desktop); chân lưới có chú giải nhãn bấm lọc nhanh và nút `Đếm khoảng`.
   - Phải: `Chi tiết ngày` (form thêm nhanh + danh sách việc trong ngày) + `Đếm khoảng & chia sẻ`.
   - Dưới cùng: dải mật độ 12 tháng (`T1`–`T12`) dạng lưới 12 cột + statusbar có nút `Hoàn tác`.
 - **Tablet / Màn hình vừa (`960px – 1199px`):** Bento 2 cột (`280px minmax(0, 1fr)`), cột trái giữ Quá hạn & Agenda, hai thẻ cột phải xếp cạnh nhau bên dưới lịch.
