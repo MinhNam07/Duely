@@ -48,6 +48,7 @@
       close: ["M18 6L6 18", "M6 6l12 12"],
       sliders: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
       check: ["M20 6L9 17l-5-5"],
+      clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
     };
     for (const d of paths[name] || []) {
       const p = document.createElementNS(ns, "path");
@@ -225,6 +226,7 @@
   $("mobBtnExport").prepend(svgIcon("download", 16));
   $("mobBtnImport").prepend(svgIcon("upload", 16));
   $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
+  $("qaTimeBtn").append(svgIcon("clock", 16));
 
   const toolsPop = $("toolsPop");
   function closeTools(shouldFocus) {
@@ -934,8 +936,9 @@
     // ---- Làm mới nền & đồng bộ đa tab ----
     const isBusy = () => {
       if (editingId) return true;
+      if (document.querySelector("dialog[open]")) return true;
       const a = document.activeElement;
-      return !!(a && a.matches && a.matches("input, select, textarea"));
+      return !!(a && ((a.matches && a.matches("input, select, textarea")) || (a.closest && a.closest(".insp-add-form, .compact-form"))));
     };
     const bgRefresh = () => {
       if (isBusy() || pointerDown) pendingRender = true;
@@ -1189,6 +1192,98 @@
     return el("span", { class: "dbadge " + b.kind }, b.kind === "over" ? warnIcon(11) : null, sentence(b.text));
   }
 
+  function parseTypedTime(raw) {
+    const t = String(raw || "").trim();
+    if (!t) return { ok: true, value: "" };
+    if (DL.TIME_RE.test(t)) return { ok: true, value: t };
+    let m = t.match(/^(\d):([0-5]\d)$/);
+    if (m) return { ok: true, value: "0" + m[1] + ":" + m[2] };
+    m = t.match(/^([01]\d|2[0-3])([0-5]\d)$/);
+    if (m) return { ok: true, value: m[1] + ":" + m[2] };
+    m = t.match(/^(\d)([0-5]\d)$/);
+    if (m) return { ok: true, value: "0" + m[1] + ":" + m[2] };
+    return { ok: false, value: t };
+  }
+
+  function setTimeInvalid(input, invalid) {
+    if (!input) return;
+    const box = input.closest(".time-box");
+    if (invalid) {
+      input.setAttribute("aria-invalid", "true");
+      if (box) box.setAttribute("data-invalid", "true");
+    } else {
+      input.removeAttribute("aria-invalid");
+      if (box) box.removeAttribute("data-invalid");
+    }
+  }
+
+  function attachTimeInputBehavior(input, onValueChange, clearErr) {
+    input.addEventListener("input", e => {
+      const v = input.value;
+      if ((!e.inputType || !e.inputType.startsWith("delete")) && /^\d{3,}$/.test(v)) {
+        input.value = v.slice(0, 2) + ":" + v.slice(2, 4);
+      }
+      setTimeInvalid(input, false);
+      if (clearErr) clearErr();
+      if (onValueChange) onValueChange(input.value);
+    });
+    input.addEventListener("blur", () => {
+      const raw = input.value.trim();
+      if (!raw) {
+        if (input.value !== "") {
+          input.value = "";
+          if (onValueChange) onValueChange("");
+        }
+        setTimeInvalid(input, false);
+        return;
+      }
+      const res = parseTypedTime(raw);
+      if (res.ok) {
+        setTimeInvalid(input, false);
+        if (res.value !== input.value) {
+          input.value = res.value;
+          if (onValueChange) onValueChange(res.value);
+        }
+      } else {
+        setTimeInvalid(input, true);
+      }
+    });
+  }
+
+  function buildTimeBox({ id, value, ariaLabel, onChange, onClearErr }) {
+    const inp = el("input", {
+      type: "text",
+      id: id || null,
+      inputmode: "numeric",
+      maxlength: "5",
+      size: "5",
+      placeholder: "HH:MM",
+      autocomplete: "off",
+      value: value || "",
+      "aria-label": ariaLabel || null,
+    });
+    const btn = el("button", {
+      type: "button",
+      class: "time-pick-btn",
+      "aria-label": "Chọn giờ trên đồng hồ",
+      "aria-haspopup": "dialog",
+    }, svgIcon("clock", 15));
+    attachTimeInputBehavior(inp, onChange, onClearErr);
+    btn.addEventListener("click", () => {
+      openClockPicker(
+        inp,
+        btn,
+        val => {
+          inp.value = val;
+          setTimeInvalid(inp, false);
+          if (onChange) onChange(val);
+        },
+        onClearErr
+      );
+    });
+    return { box: el("div", { class: "time-box" }, inp, btn), input: inp, button: btn };
+  }
+
   function renderDenseRow(it, where, showDate) {
     const s = ctrl.getState();
     if (!s.readonly && s.editingId === it.id && s.editingWhere === where) {
@@ -1196,16 +1291,34 @@
         editDraft = { _id: it.id, title: it.title, date: it.date, time: it.time || "", priority: it.priority, tag: it.tag };
       }
       const editTag = el("input", { type: "text", list: "tagList", value: editDraft.tag, oninput: e => { editDraft.tag = e.target.value; } });
+      const editErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
+      const clearEditErr = () => { editErr.hidden = true; editErr.textContent = ""; };
+      const editTimeBox = buildTimeBox({
+        value: editDraft.time,
+        ariaLabel: "Giờ",
+        onChange: v => { editDraft.time = v; },
+        onClearErr: clearEditErr,
+      });
       return el("li", { class: "ditem", style: "grid-template-columns:1fr;padding:8px 0;" },
         el("form", {
           class: "compact-form",
           style: "margin:0;",
+          novalidate: true,
           onsubmit: e => {
             e.preventDefault();
+            const pt = parseTypedTime(editDraft.time);
+            if (!pt.ok) {
+              setTimeInvalid(editTimeBox.input, true);
+              editErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
+              editErr.hidden = false;
+              ctrl.say("Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)", true);
+              editTimeBox.input.focus();
+              return;
+            }
             if (ctrl.saveEdit(it.id, {
               title: editDraft.title,
               date: editDraft.date,
-              time: DL.TIME_RE.test(editDraft.time) ? editDraft.time : null,
+              time: pt.value || null,
               priority: editDraft.priority,
               tag: editDraft.tag,
             })) editDraft = null;
@@ -1221,7 +1334,7 @@
           ),
           el("div", { class: "cf-fld" },
             el("label", { text: "Giờ" }),
-            el("input", { type: "time", value: editDraft.time, oninput: e => { editDraft.time = e.target.value; } })
+            editTimeBox.box
           ),
           el("div", { class: "cf-fld" },
             el("label", { text: "Mức" }),
@@ -1235,6 +1348,7 @@
             editTag
           ),
           el("div", { class: "full" }, tagChips(editDraft, editTag)),
+          editErr,
           el("div", { class: "full", style: "display:flex;gap:6px;margin-top:2px;" },
             el("button", { type: "submit", class: "cbtn cbtn-pri", text: "Lưu" }),
             el("button", { type: "button", class: "cbtn", text: "Hủy", onclick: () => { editDraft = null; ctrl.cancelEdit(); } })
@@ -1516,13 +1630,31 @@
     let form = null;
     if (!s.readonly) {
       const tagInp = el("input", { type: "text", id: "inspAddTag", list: "tagList", placeholder: "vd: công-việc", value: addDraft.tag, oninput: e => { addDraft.tag = e.target.value; } });
+      const inspErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
+      const clearInspErr = () => { inspErr.hidden = true; inspErr.textContent = ""; };
+      const inspTimeBox = buildTimeBox({
+        id: "inspAddTime",
+        value: addDraft.time,
+        onChange: v => { addDraft.time = v; },
+        onClearErr: clearInspErr,
+      });
       form = el("form", {
         class: "insp-add-form",
+        novalidate: true,
         onsubmit: e => {
           e.preventDefault();
+          const pt = parseTypedTime(addDraft.time);
+          if (!pt.ok) {
+            setTimeInvalid(inspTimeBox.input, true);
+            inspErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
+            inspErr.hidden = false;
+            ctrl.say("Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)", true);
+            inspTimeBox.input.focus();
+            return;
+          }
           const ok = ctrl.addItem({
             title: addDraft.title,
-            time: DL.TIME_RE.test(addDraft.time) ? addDraft.time : null,
+            time: pt.value || null,
             priority: addDraft.priority,
             tag: addDraft.tag,
           }, s.sel, "day");
@@ -1546,7 +1678,7 @@
         ),
         el("div", { class: "cf-fld" },
           el("label", { for: "inspAddTime", text: "Giờ" }),
-          el("input", { type: "time", id: "inspAddTime", value: addDraft.time, oninput: e => { addDraft.time = e.target.value; } })
+          inspTimeBox.box
         ),
         el("div", { class: "cf-fld" },
           el("label", { for: "inspAddPri", text: "Mức" }),
@@ -1560,6 +1692,7 @@
           tagInp
         ),
         el("div", { class: "full" }, tagChips(addDraft, tagInp)),
+        inspErr,
         el("div", { class: "full" },
           el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm deadline")
         )
@@ -1729,7 +1862,20 @@
   const qaTag = $("qaTag");
   $("qaTitle").maxLength = DL.TITLE_MAX;
   $("qaTitle").addEventListener("input", e => { addDraft.title = e.target.value; qaErr.hidden = true; });
-  $("qaTime").addEventListener("input", e => { addDraft.time = e.target.value; });
+  attachTimeInputBehavior($("qaTime"), val => { addDraft.time = val; }, () => { qaErr.hidden = true; });
+  $("qaTimeBtn").addEventListener("click", () => {
+    openClockPicker(
+      $("qaTime"),
+      $("qaTimeBtn"),
+      val => {
+        $("qaTime").value = val;
+        addDraft.time = val;
+        setTimeInvalid($("qaTime"), false);
+        qaErr.hidden = true;
+      },
+      () => { qaErr.hidden = true; }
+    );
+  });
   $("qaPriority").addEventListener("change", e => { addDraft.priority = e.target.value; });
   qaTag.addEventListener("input", e => { addDraft.tag = e.target.value; });
   $("qaChips").append(tagChips(addDraft, qaTag));
@@ -1741,6 +1887,7 @@
     $("qaTitle").value = addDraft.title;
     $("qaDate").value = s.sel || s.T;
     $("qaTime").value = addDraft.time;
+    setTimeInvalid($("qaTime"), false);
     $("qaPriority").value = addDraft.priority === "urgent" ? "urgent" : "normal";
     qaTag.value = addDraft.tag;
     qaTag.dispatchEvent(new Event("input"));
@@ -1752,10 +1899,17 @@
   $("qaForm").addEventListener("submit", e => {
     e.preventDefault();
     const date = $("qaDate").value;
-    const time = $("qaTime").value;
+    const pt = parseTypedTime($("qaTime").value);
+    if (!pt.ok) {
+      setTimeInvalid($("qaTime"), true);
+      qaErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
+      qaErr.hidden = false;
+      $("qaTime").focus();
+      return;
+    }
     const ok = ctrl.addItem({
       title: $("qaTitle").value,
-      time: DL.TIME_RE.test(time) ? time : null,
+      time: pt.value || null,
       priority: $("qaPriority").value === "urgent" ? "urgent" : "normal",
       tag: qaTag.value,
     }, date, "day");
@@ -1778,6 +1932,292 @@
     if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) qaDlg.close();
   });
   qaDlg.addEventListener("close", restoreDialogFocus);
+
+  // ---- Bộ chọn giờ đồng hồ 24h ----
+  const clockDlg = $("clockDialog");
+  const clockTitle = $("clockDlgTitle");
+  const clockHourBtn = $("clockHourBtn");
+  const clockMinBtn = $("clockMinBtn");
+  const clockDial = $("clockDial");
+  const clockSvg = $("clockSvg");
+  let clockState = null;
+  let clockReturnFocus = null;
+  let dialDragging = false;
+  let dialPointerId = null;
+
+  function svgNode(tag, attrs = {}, text) {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v != null && v !== false) n.setAttribute(k, String(v));
+    }
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function renderClock() {
+    if (!clockState) return;
+    const { h, m, mode } = clockState;
+    clockTitle.textContent = mode === "hour" ? "Chọn giờ" : "Chọn phút";
+    clockHourBtn.textContent = DL.pad(h);
+    clockMinBtn.textContent = DL.pad(m);
+    clockHourBtn.setAttribute("aria-pressed", mode === "hour" ? "true" : "false");
+    clockMinBtn.setAttribute("aria-pressed", mode === "minute" ? "true" : "false");
+
+    clockDial.setAttribute("aria-label", mode === "hour" ? "Chọn giờ" : "Chọn phút");
+    clockDial.setAttribute("aria-valuemin", "0");
+    clockDial.setAttribute("aria-valuemax", mode === "hour" ? "23" : "59");
+    clockDial.setAttribute("aria-valuenow", String(mode === "hour" ? h : m));
+    clockDial.setAttribute("aria-valuetext", mode === "hour" ? DL.pad(h) + " giờ" : DL.pad(m) + " phút");
+
+    const nodes = [svgNode("circle", { cx: 120, cy: 120, r: 114, class: "clock-face" })];
+
+    if (mode === "hour") {
+      const isInner = h === 0 || h >= 13;
+      const sector = isInner ? (h === 0 ? 0 : h - 12) : (h % 12);
+      const rSel = isInner ? 60 : 92;
+      const rad = (sector * 30 - 90) * Math.PI / 180;
+      const hx = 120 + rSel * Math.cos(rad);
+      const hy = 120 + rSel * Math.sin(rad);
+      nodes.push(
+        svgNode("line", { x1: 120, y1: 120, x2: hx.toFixed(2), y2: hy.toFixed(2), class: "clock-hand" }),
+        svgNode("circle", { cx: 120, cy: 120, r: 3.5, class: "clock-center" }),
+        svgNode("circle", { cx: hx.toFixed(2), cy: hy.toFixed(2), r: isInner ? 14 : 16, class: "clock-sel" })
+      );
+      for (let k = 0; k < 12; k++) {
+        const a = (k * 30 - 90) * Math.PI / 180;
+        const outVal = k === 0 ? 12 : k;
+        const ox = 120 + 92 * Math.cos(a);
+        const oy = 120 + 92 * Math.sin(a);
+        nodes.push(svgNode("text", {
+          x: ox.toFixed(2),
+          y: oy.toFixed(2),
+          "text-anchor": "middle",
+          "dominant-baseline": "central",
+          class: "clock-num" + (h === outVal ? " is-active" : ""),
+        }, String(outVal)));
+
+        const inVal = k === 0 ? 0 : k + 12;
+        const ix = 120 + 60 * Math.cos(a);
+        const iy = 120 + 60 * Math.sin(a);
+        nodes.push(svgNode("text", {
+          x: ix.toFixed(2),
+          y: iy.toFixed(2),
+          "text-anchor": "middle",
+          "dominant-baseline": "central",
+          class: "clock-num is-in" + (h === inVal ? " is-active" : ""),
+        }, inVal === 0 ? "00" : String(inVal)));
+      }
+    } else {
+      for (let i = 0; i < 60; i++) {
+        const a = (i * 6 - 90) * Math.PI / 180;
+        const major = i % 5 === 0;
+        const r1 = major ? 101 : 104;
+        const r2 = 108;
+        nodes.push(svgNode("line", {
+          x1: (120 + r1 * Math.cos(a)).toFixed(2),
+          y1: (120 + r1 * Math.sin(a)).toFixed(2),
+          x2: (120 + r2 * Math.cos(a)).toFixed(2),
+          y2: (120 + r2 * Math.sin(a)).toFixed(2),
+          class: major ? "clock-tick major" : "clock-tick",
+        }));
+      }
+      const rad = (m * 6 - 90) * Math.PI / 180;
+      const mx = 120 + 90 * Math.cos(rad);
+      const my = 120 + 90 * Math.sin(rad);
+      if (m % 5 === 0) {
+        nodes.push(
+          svgNode("line", { x1: 120, y1: 120, x2: mx.toFixed(2), y2: my.toFixed(2), class: "clock-hand" }),
+          svgNode("circle", { cx: 120, cy: 120, r: 3.5, class: "clock-center" }),
+          svgNode("circle", { cx: mx.toFixed(2), cy: my.toFixed(2), r: 16, class: "clock-sel" })
+        );
+      } else {
+        nodes.push(
+          svgNode("circle", { cx: mx.toFixed(2), cy: my.toFixed(2), r: 11, class: "clock-sel-soft" }),
+          svgNode("line", { x1: 120, y1: 120, x2: mx.toFixed(2), y2: my.toFixed(2), class: "clock-hand" }),
+          svgNode("circle", { cx: 120, cy: 120, r: 3.5, class: "clock-center" }),
+          svgNode("circle", { cx: mx.toFixed(2), cy: my.toFixed(2), r: 5, class: "clock-sel" })
+        );
+      }
+      for (let i = 0; i < 12; i++) {
+        const val = i * 5;
+        const a = (i * 30 - 90) * Math.PI / 180;
+        const x = 120 + 90 * Math.cos(a);
+        const y = 120 + 90 * Math.sin(a);
+        nodes.push(svgNode("text", {
+          x: x.toFixed(2),
+          y: y.toFixed(2),
+          "text-anchor": "middle",
+          "dominant-baseline": "central",
+          class: "clock-num" + (m === val ? " is-active" : ""),
+        }, DL.pad(val)));
+      }
+    }
+    clockSvg.replaceChildren(...nodes);
+  }
+
+  function pickFromDial(e) {
+    if (!clockState) return;
+    const rect = clockDial.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const scale = 240 / (rect.width || 240);
+    const dist = Math.hypot(dx, dy) * scale;
+    let deg = Math.atan2(dy, dx) * (180 / Math.PI) + 90;
+    if (deg < 0) deg += 360;
+    if (clockState.mode === "hour") {
+      const sector = Math.round(deg / 30) % 12;
+      clockState.h = dist < 76 ? (sector === 0 ? 0 : sector + 12) : (sector === 0 ? 12 : sector);
+    } else {
+      clockState.m = Math.round(deg / 6) % 60;
+    }
+    renderClock();
+  }
+
+  function commitClock(val) {
+    if (!clockState) return;
+    const { onCommit, onClearErr } = clockState;
+    if (onClearErr) onClearErr();
+    if (onCommit) onCommit(val);
+    clockDlg.close();
+  }
+
+  function openClockPicker(input, anchorBtn, onCommit, onClearErr) {
+    if (clockDlg.open) clockDlg.close();
+    if (isMobile() && document.activeElement === input) input.blur();
+    const active = document.activeElement;
+    clockReturnFocus = anchorBtn || (active instanceof HTMLElement ? active : null);
+
+    const pt = parseTypedTime(input ? input.value : "");
+    let h;
+    let m;
+    if (pt.ok && pt.value !== "") {
+      [h, m] = pt.value.split(":").map(Number);
+    } else {
+      const nowH = Number(DL.getNowHHMM().split(":")[0]);
+      h = nowH >= 23 ? 9 : nowH + 1;
+      m = 0;
+    }
+    clockState = { h, m, mode: "hour", onCommit, onClearErr };
+    renderClock();
+
+    if (!isMobile() && anchorBtn) {
+      clockDlg.classList.add("is-popover");
+      clockDlg.showModal();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pad = 8;
+      const a = anchorBtn.getBoundingClientRect();
+      const b = clockDlg.getBoundingClientRect();
+      let x = a.left;
+      if (x + b.width > vw - pad) x = a.right - b.width;
+      x = Math.max(pad, Math.min(x, vw - b.width - pad));
+      let y = a.bottom + 6;
+      if (y + b.height > vh - pad) {
+        const above = a.top - b.height - 6;
+        y = above >= pad ? above : Math.max(pad, vh - b.height - pad);
+      }
+      clockDlg.style.setProperty("--clk-x", Math.round(x) + "px");
+      clockDlg.style.setProperty("--clk-y", Math.round(y) + "px");
+    } else {
+      clockDlg.classList.remove("is-popover");
+      clockDlg.style.removeProperty("--clk-x");
+      clockDlg.style.removeProperty("--clk-y");
+      clockDlg.showModal();
+    }
+    clockHourBtn.focus();
+  }
+
+  clockHourBtn.addEventListener("click", () => {
+    if (!clockState) return;
+    clockState.mode = "hour";
+    renderClock();
+  });
+  clockMinBtn.addEventListener("click", () => {
+    if (!clockState) return;
+    clockState.mode = "minute";
+    renderClock();
+  });
+
+  clockDial.addEventListener("pointerdown", e => {
+    if (!clockState || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.preventDefault();
+    dialDragging = true;
+    dialPointerId = e.pointerId;
+    try { clockDial.setPointerCapture(e.pointerId); } catch {}
+    pickFromDial(e);
+  });
+  clockDial.addEventListener("pointermove", e => {
+    if (!dialDragging || e.pointerId !== dialPointerId) return;
+    pickFromDial(e);
+  });
+  clockDial.addEventListener("pointerup", e => {
+    if (!dialDragging || e.pointerId !== dialPointerId) return;
+    dialDragging = false;
+    dialPointerId = null;
+    pickFromDial(e);
+    if (clockState && clockState.mode === "hour") {
+      clockState.mode = "minute";
+      renderClock();
+    }
+  });
+  clockDial.addEventListener("pointercancel", e => {
+    if (e.pointerId === dialPointerId) {
+      dialDragging = false;
+      dialPointerId = null;
+    }
+  });
+
+  clockDial.addEventListener("keydown", e => {
+    if (!clockState) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (clockState.mode === "hour") {
+        clockState.mode = "minute";
+        renderClock();
+      } else {
+        commitClock(DL.pad(clockState.h) + ":" + DL.pad(clockState.m));
+      }
+      return;
+    }
+    const dir = e.key === "ArrowUp" || e.key === "ArrowRight" ? 1 : e.key === "ArrowDown" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    if (clockState.mode === "hour") {
+      clockState.h = (clockState.h + dir + 24) % 24;
+    } else {
+      const step = e.shiftKey ? 5 : 1;
+      clockState.m = (clockState.m + dir * step + 60) % 60;
+    }
+    renderClock();
+  });
+
+  clockDlg.querySelectorAll(".clock-preset").forEach(btn => {
+    btn.addEventListener("click", () => commitClock(btn.dataset.time || ""));
+  });
+  $("clockClear").addEventListener("click", () => commitClock(""));
+  $("clockCancel").addEventListener("click", () => clockDlg.close());
+  $("clockOk").addEventListener("click", () => {
+    if (!clockState) return;
+    commitClock(DL.pad(clockState.h) + ":" + DL.pad(clockState.m));
+  });
+  clockDlg.addEventListener("click", e => {
+    if (e.target !== clockDlg) return;
+    const b = clockDlg.getBoundingClientRect();
+    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) clockDlg.close();
+  });
+  clockDlg.addEventListener("close", () => {
+    dialDragging = false;
+    dialPointerId = null;
+    clockDlg.classList.remove("is-popover");
+    clockDlg.style.removeProperty("--clk-x");
+    clockDlg.style.removeProperty("--clk-y");
+    clockState = null;
+    const target = clockReturnFocus;
+    clockReturnFocus = null;
+    if (target && target.isConnected && target.getClientRects().length > 0) target.focus();
+  });
 
   function render() {
     renderCmdBar();
@@ -1933,7 +2373,14 @@
     },
   });
 
-  mqCompact.addEventListener("change", () => render());
+  function handleViewportChange() {
+    if (clockDlg.open) {
+      clockDlg.classList.remove("is-popover");
+      clockDlg.close();
+    }
+    render();
+  }
+  mqCompact.addEventListener("change", handleViewportChange);
 
   // ---- Khởi động PWA ----
   ctrl.init();

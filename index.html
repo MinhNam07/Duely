@@ -133,7 +133,10 @@
       </div>
       <div class="cf-fld">
         <label for="qaTime">Giờ</label>
-        <input type="time" id="qaTime">
+        <div class="time-box">
+          <input type="text" id="qaTime" inputmode="numeric" maxlength="5" size="5" placeholder="HH:MM" autocomplete="off">
+          <button type="button" class="time-pick-btn" id="qaTimeBtn" aria-label="Chọn giờ trên đồng hồ" aria-haspopup="dialog"></button>
+        </div>
       </div>
     </div>
     <div class="qa-row">
@@ -184,6 +187,33 @@
       <button type="submit" value="cancel" class="cbtn">Hủy</button>
     </div>
   </form>
+</dialog>
+<dialog id="clockDialog" class="clock-dlg" aria-labelledby="clockDlgTitle">
+  <div class="clock-head">
+    <h2 id="clockDlgTitle" class="clock-step">Chọn giờ</h2>
+    <div class="clock-segs" role="group" aria-label="Đơn vị thời gian">
+      <button type="button" class="clock-seg" id="clockHourBtn" aria-pressed="true" aria-label="Chọn giờ">09</button>
+      <span class="clock-colon" aria-hidden="true">:</span>
+      <button type="button" class="clock-seg" id="clockMinBtn" aria-pressed="false" aria-label="Chọn phút">00</button>
+    </div>
+  </div>
+  <div class="clock-dial-wrap">
+    <div id="clockDial" class="clock-dial" tabindex="0" role="slider" aria-label="Chọn giờ" aria-valuemin="0" aria-valuemax="23" aria-valuenow="9">
+      <svg id="clockSvg" viewBox="0 0 240 240" width="240" height="240" aria-hidden="true"></svg>
+    </div>
+  </div>
+  <div class="clock-presets" role="group" aria-label="Gợi ý giờ nhanh">
+    <button type="button" class="clock-preset" data-time="09:00">09:00</button>
+    <button type="button" class="clock-preset" data-time="12:00">12:00</button>
+    <button type="button" class="clock-preset" data-time="17:00">17:00</button>
+    <button type="button" class="clock-preset" data-time="21:00">21:00</button>
+    <button type="button" class="clock-preset" data-time="23:59">23:59</button>
+  </div>
+  <div class="clock-actions">
+    <button type="button" class="cbtn" id="clockClear">Xóa giờ</button>
+    <button type="button" class="cbtn" id="clockCancel">Hủy</button>
+    <button type="button" class="cbtn cbtn-pri" id="clockOk">Xong</button>
+  </div>
 </dialog>
 </body>
 </html>
