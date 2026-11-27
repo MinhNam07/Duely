@@ -15,7 +15,7 @@ import type {
   TagItem,
   TagSyncEntry,
   TombMap,
-} from "./types";
+} from "./types.js";
 
 export const WD = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"] as const;
 export const WD_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"] as const;

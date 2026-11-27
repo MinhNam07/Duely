@@ -1,5 +1,5 @@
 import type { Client } from "@libsql/client";
-import { ensureSchema, getDbClient, sendJson, type ApiRequest, type ApiResponse } from "./_db";
+import { ensureSchema, getDbClient, sendJson, type ApiRequest, type ApiResponse } from "./_db.js";
 
 export interface HealthDeps {
   getClient?: () => Client | null;

@@ -1,7 +1,7 @@
 import type { Client, InStatement, ResultSet, Transaction } from "@libsql/client";
-import { cleanSyncTags, cleanTombs, cleanV2 } from "../shared/logic";
-import { mergeFullState } from "../shared/sync-merge";
-import type { DeadlineItem, TagSyncEntry, TombMap } from "../shared/types";
+import { cleanSyncTags, cleanTombs, cleanV2 } from "../shared/logic.js";
+import { mergeFullState } from "../shared/sync-merge.js";
+import type { DeadlineItem, TagSyncEntry, TombMap } from "../shared/types.js";
 import {
   HttpError,
   MAX_SYNC_BYTES,
@@ -12,7 +12,7 @@ import {
   withWriteTxRetry,
   type ApiRequest,
   type ApiResponse,
-} from "./_db";
+} from "./_db.js";
 
 export interface SyncDeps {
   getClient?: () => Client | null;

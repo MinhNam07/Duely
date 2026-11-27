@@ -7,8 +7,8 @@ import {
   cleanTombs,
   cleanV2,
   mergeItems,
-} from "./logic";
-import type { DeadlineItem, TagSyncEntry, TombMap } from "./types";
+} from "./logic.js";
+import type { DeadlineItem, TagSyncEntry, TombMap } from "./types.js";
 
 export interface SyncStateSnapshot {
   items: DeadlineItem[];
