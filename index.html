@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#191918" media="(prefers-color-scheme: dark)">
-<script>try{var t=localStorage.getItem("calendar.theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<meta name="color-scheme" content="light dark">
+<script>try{var t=localStorage.getItem("calendar.theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t}}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Deadline">
@@ -164,7 +165,7 @@
   <button type="button" class="dock-btn" id="dockTools" aria-pressed="false"><span class="dock-ico" id="dockToolsIco"></span><span>Công cụ</span></button>
 </nav>
 
-<dialog id="quickAddDialog" class="qa-sheet" aria-label="Thêm deadline">
+<dialog id="quickAddDialog" class="qa-sheet" aria-label="Thêm deadline" closedby="any">
   <div class="qa-grip" aria-hidden="true"></div>
   <form id="qaForm" class="qa-form" novalidate>
     <div class="cf-fld">
@@ -234,7 +235,7 @@
   </form>
 </dialog>
 
-<dialog id="replanDialog" class="replan-dlg" aria-labelledby="replanTitle">
+<dialog id="replanDialog" class="replan-dlg" aria-labelledby="replanTitle" closedby="any">
   <div class="rp-head">
     <div>
       <h2 id="replanTitle">Lên lại kế hoạch</h2>
@@ -245,7 +246,7 @@
   <div id="replanBody"></div>
 </dialog>
 
-<dialog id="installDialog" aria-labelledby="installTitle">
+<dialog id="installDialog" aria-labelledby="installTitle" closedby="any">
   <form method="dialog" class="dlg">
     <h2 id="installTitle">Cài Lịch Deadline lên Màn hình chính</h2>
     <ol class="install-steps">
@@ -260,7 +261,7 @@
   </form>
 </dialog>
 
-<dialog id="helpDialog" class="help-dlg" aria-labelledby="helpTitle">
+<dialog id="helpDialog" class="help-dlg" aria-labelledby="helpTitle" closedby="any">
   <form method="dialog" class="dlg">
     <h2 id="helpTitle">Phím tắt &amp; mẹo</h2>
     <div class="help-grid">
@@ -308,11 +309,11 @@
     <p>Sau khi xóa, nút Hoàn tác hiện ở cuối màn hình để khôi phục (hoặc bấm Ctrl/⌘ Z).</p>
     <div class="dlg-actions">
       <button type="submit" value="ok" id="confirmOk" class="cbtn cbtn-red">Xóa</button>
-      <button type="submit" value="cancel" class="cbtn">Hủy</button>
+      <button type="submit" value="cancel" class="cbtn" autofocus>Hủy</button>
     </div>
   </form>
 </dialog>
-<dialog id="clockDialog" class="clock-dlg" aria-labelledby="clockDlgTitle">
+<dialog id="clockDialog" class="clock-dlg" aria-labelledby="clockDlgTitle" closedby="any">
   <div class="clock-head">
     <h2 id="clockDlgTitle" class="clock-step">Chọn giờ</h2>
     <div class="clock-segs" role="group" aria-label="Đơn vị thời gian">
@@ -339,7 +340,7 @@
     <button type="button" class="cbtn cbtn-pri" id="clockOk">Xong</button>
   </div>
 </dialog>
-<dialog id="tagManagerDialog" class="tag-dlg" aria-labelledby="tagMgrTitle">
+<dialog id="tagManagerDialog" class="tag-dlg" aria-labelledby="tagMgrTitle" closedby="any">
   <div class="tm-head">
     <h2 id="tagMgrTitle">Quản lý nhãn</h2>
     <button type="button" class="tm-close" id="tagMgrClose" aria-label="Đóng hộp thoại"></button>

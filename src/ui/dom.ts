@@ -274,3 +274,23 @@ export function mountStaticIcons(): void {
   $("mobBtnTags").prepend(svgIcon("tag", 16));
   $("tagMgrClose").append(svgIcon("close", 16));
 }
+
+function isOutsideDialog(e: PointerEvent, dlg: HTMLDialogElement): boolean {
+  const r = dlg.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+}
+
+export function initDialogLightDismissFallback(): void {
+  if ("closedBy" in HTMLDialogElement.prototype) return;
+  for (const dlg of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
+    let pressedOutside = false;
+    dlg.addEventListener("pointerdown", (e) => {
+      pressedOutside = isOutsideDialog(e, dlg);
+    });
+    dlg.addEventListener("pointerup", (e) => {
+      const ok = pressedOutside;
+      pressedOutside = false;
+      if (ok && isOutsideDialog(e, dlg)) dlg.close();
+    });
+  }
+}

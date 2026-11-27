@@ -100,10 +100,7 @@ export function mergeFullState(
   const merged = mergeItems(localItems, incItems, localTombs, incTombs);
   let items = merged.items;
   if (items.length > MAX_ITEMS) {
-    items = items
-      .slice()
-      .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(0, MAX_ITEMS);
+    items = items.toSorted((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_ITEMS);
   }
   const tombs = cleanTombs(merged.tombs, now);
   for (const it of items) delete tombs[it.id];

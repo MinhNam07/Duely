@@ -451,13 +451,6 @@ export function initClockDialog(): void {
     if (!clockState) return;
     commitClock(pad(clockState.h) + ":" + pad(clockState.m));
   });
-  clockDlg.addEventListener("click", (e) => {
-    if (e.target !== clockDlg) return;
-    const b = clockDlg.getBoundingClientRect();
-    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) {
-      clockDlg.close();
-    }
-  });
   clockDlg.addEventListener("close", () => {
     dialDragging = false;
     dialPointerId = null;

@@ -4,7 +4,17 @@ import { bindCalGridNav, createMonthPicker, renderGrid, renderMonthsStrip } from
 import { closeClockIfOpen, initClockDialog } from "./ui/clock";
 import { renderCmdBar, renderSyncStatus } from "./ui/cmdbar";
 import { initHelpDialog, initQuickAddDialog, initReplanDialog, initTagManagerDialog } from "./ui/dialogs";
-import { $, captureFocus, el, isMobile, mountStaticIcons, mqCompact, restoreDialogFocus, svgIcon } from "./ui/dom";
+import {
+  $,
+  captureFocus,
+  el,
+  initDialogLightDismissFallback,
+  isMobile,
+  mountStaticIcons,
+  mqCompact,
+  restoreDialogFocus,
+  svgIcon,
+} from "./ui/dom";
 import { renderBackupInfo, renderInspector, renderLeftRail, renderRangeModule } from "./ui/sidebar";
 import { createController, type AppController } from "./ui/state";
 import { createDefaultDrafts, createUiContext, type MobTab, type UiActions, type UiContext } from "./ui/ui-context";
@@ -21,6 +31,7 @@ interface NavigatorWithStandalone extends Navigator {
 (function bootstrapApp() {
   mountStaticIcons();
   initClockDialog();
+  initDialogLightDismissFallback();
 
   const toolsPop = $<HTMLDetailsElement>("toolsPop");
   function closeTools(shouldFocus = false): boolean {
@@ -129,6 +140,9 @@ interface NavigatorWithStandalone extends Navigator {
     document.documentElement.classList.add("theme-switching");
     if (v === "auto") document.documentElement.removeAttribute("data-theme");
     else document.documentElement.setAttribute("data-theme", v);
+    document
+      .querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
+      ?.setAttribute("content", v === "auto" ? "light dark" : v);
     onThemeChanged();
     setTimeout(() => document.documentElement.classList.remove("theme-switching"), 50);
   }
@@ -493,11 +507,17 @@ interface NavigatorWithStandalone extends Navigator {
     if (f) await ctrl.prepareImport(f);
   });
   $("importDialog").addEventListener("close", () => {
-    ctrl.applyImport($<HTMLDialogElement>("importDialog").returnValue);
+    const dlg = $<HTMLDialogElement>("importDialog");
+    const val = dlg.returnValue;
+    dlg.returnValue = "";
+    ctrl.applyImport(val);
     restoreDialogFocus();
   });
   $("confirmDialog").addEventListener("close", () => {
-    ctrl.runConfirm($<HTMLDialogElement>("confirmDialog").returnValue === "ok");
+    const dlg = $<HTMLDialogElement>("confirmDialog");
+    const ok = dlg.returnValue === "ok";
+    dlg.returnValue = "";
+    ctrl.runConfirm(ok);
     restoreDialogFocus();
   });
 

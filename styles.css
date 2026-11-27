@@ -54,7 +54,7 @@
   --scroll: #D3D1CB;
   --backdrop: rgba(55, 53, 47, 0.4);
   --shadow-toast: 0 8px 24px rgba(15, 15, 15, 0.18), 0 2px 6px rgba(15, 15, 15, 0.12);
-  color-scheme: light;
+  color-scheme: light dark;
 }
 
 /* Chế độ tối "giấy đêm": nền ấm gần đen, chữ ngà; giữ viền hairline mờ và màu trạng thái dịu.
@@ -91,6 +91,8 @@
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
+:root:has(> head > meta[name="color-scheme"][content="dark"]) { color-scheme: dark; }
+:root:has(> head > meta[name="color-scheme"][content="light"]) { color-scheme: light; }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -109,9 +111,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 [hidden] { display: none !important; }
 * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--r-sm); }
-*::-webkit-scrollbar-track { background: transparent; }
+@supports not (scrollbar-color: auto) {
+  * { scrollbar-width: auto; }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: var(--r-sm); }
+  *::-webkit-scrollbar-track { background: transparent; }
+}
 svg { flex: none; }
 
 .banner {
@@ -1517,7 +1522,8 @@ dialog {
   background: var(--surface);
   color: var(--ink);
 }
-dialog::backdrop { background: var(--backdrop); }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: var(--backdrop); }
 .dlg h2 { margin: 0 0 8px; font-size: var(--fs-md); }
 .dlg p { margin: 0 0 8px; font-size: var(--fs-base); }
 .dlg .warn { color: var(--ov); font-weight: 600; }
@@ -1533,7 +1539,7 @@ dialog.qa-sheet {
   border-radius: 16px 16px 0 0;
   border-bottom: none;
   padding: 8px 16px max(20px, env(safe-area-inset-bottom));
-  overscroll-behavior: contain;
+  /* overscroll-behavior: contain; — đã có trên dialog:modal */
 }
 dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes qa-up { from { transform: translateY(24px); opacity: 0; } }
@@ -2032,7 +2038,7 @@ dialog.tag-dlg {
   padding: 18px 20px;
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  /* overscroll-behavior: contain; — đã có trên dialog:modal */
   box-shadow: var(--shadow-pop);
 }
 dialog.tag-dlg[open] {

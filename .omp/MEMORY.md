@@ -1,5 +1,5 @@
 # Project memory
-Cập nhật lần cuối: 2026-11-27
+Cập nhật lần cuối: 2026-11-28
 
 ## Mục tiêu & người dùng
 - Lịch Deadline cá nhân (Static Web + PWA, offline, cài được) trên máy tính và điện thoại: theo dõi deadline (xong/chưa, giờ, gấp, nhãn, đếm ngược, quá hạn), xem tháng, đếm khoảng ngày, chia sẻ chỉ xem. (trước: lịch ghi chú 1 file calendar.html, đổi 2026-11-26)
@@ -26,7 +26,7 @@ Cập nhật lần cuối: 2026-11-27
 ## Quy ước
 - Trả lời tiếng Việt. Dev/preview cục bộ: `npm run dev` (`vite`) hoặc `npm run build && npx vite preview --host 127.0.0.1 --port 4173` (cần `vercel dev` + env Turso để chạy `/api/*`).
 - Kiểm tra: `npm run typecheck` (`tsconfig.app.json` + `tsconfig.api.json`), `npm test` (`vitest run`: `logic.test.ts`, `migrate.test.ts`, `sync.test.ts`), `npm run build`, `impeccable detect --json`, headless browser (`1440×900`, `1280×800`, `768×900`, `375×812`, `320×660`; dọn `localStorage`/`indexedDB` trước/sau đo).
-- Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`, `node_modules`, `dist`; nhánh chính `main`, repo GitHub `MinhNam07/Duely`.
+- Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`, `node_modules`, `dist`, `*.db`, `*.db-shm`, `*.db-wal`; nhánh chính `main`, repo GitHub `MinhNam07/Duely`.
 - Deploy: Vercel project `duely` (team `nam-duong-tea`), Production URL `https://duely-two.vercel.app`, build `npm run build` → `dist/`, cần env `TURSO_DATABASE_URL` & `TURSO_AUTH_TOKEN`.
 
 ## Tiêu chí "xong"
@@ -55,3 +55,4 @@ Cập nhật lần cuối: 2026-11-27
 - 2026-11-27 – Chuẩn bị repo, commit tài liệu đánh giá/nghiên cứu (`34e1f2d`), push `origin/main` và deploy production lên Vercel (`https://duely-two.vercel.app`).
 - 2026-11-27 – Chốt hướng chuyển đổi kiến trúc + đồng bộ: Vite + Vanilla TypeScript + `vite-plugin-pwa`, IndexedDB làm kho chính trên trình duyệt (tự migrate từ `localStorage`), đồng bộ qua Vercel Serverless (`api/`) + Turso SQLite (`@libsql/client`), giữ `/api/sync` mở không mật khẩu/xác thực (chấp nhận rủi ro URL công khai, giới hạn dung lượng & sanitize payload).
 - 2026-11-27 – Hoàn thành chuyển đổi Vite + Vanilla TypeScript + `vite-plugin-pwa` + IndexedDB v2 + Vercel Serverless Turso qua `opus-builder` (`typecheck` 0 lỗi, `vitest` 28/28 pass, `vite build` tạo `dist/sw.js` 14 entries, headless WebKit 5 viewport & migrate IDB v1→v2 & `#plan=` đạt; còn cấu hình `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` trên Vercel để bật sync live).
+- 2026-11-28 – Chuẩn hóa theo `modern-web-guidance` (`sonnet-builder`, checkpoint `ca63cd1`): đồng bộ `<meta name="color-scheme">` + `:root { color-scheme: light dark }`, bọc `::-webkit-scrollbar` trong `@supports not (scrollbar-color: auto)`, gắn `closedby="any"` (kèm fallback `pointerdown`/`pointerup` khi thiếu `closedBy`) và `overscroll-behavior: contain` trên `dialog:modal` + `dialog::backdrop`, `autofocus` nút Hủy ở `#confirmDialog` + reset `returnValue`, dùng `.toSorted()` (`ES2023`), xóa & chặn `local-sync.db*`; giữ `padding: 2px` cho `.theme-seg`/`.cal-view-seg` (`cramped-padding` dương tính giả). `legacy-scan` 0 lỗi, `vitest` 30/30 pass, headless WebKit 5 viewport đạt.

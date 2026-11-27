@@ -198,11 +198,6 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
   });
 
   $("qaCancel").addEventListener("click", () => qaDlg.close());
-  qaDlg.addEventListener("click", (e) => {
-    if (e.target !== qaDlg) return;
-    const b = qaDlg.getBoundingClientRect();
-    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) qaDlg.close();
-  });
   qaDlg.addEventListener("close", () => {
     if (window.visualViewport) window.visualViewport.removeEventListener("resize", syncQaViewport);
     qaDlg.style.setProperty("--kb-inset", "0px");
@@ -653,11 +648,6 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
   });
   $("tagMgrClose").addEventListener("click", () => tagMgrDlg.close());
   $("tagMgrDone").addEventListener("click", () => tagMgrDlg.close());
-  tagMgrDlg.addEventListener("click", (e) => {
-    if (e.target !== tagMgrDlg) return;
-    const b = tagMgrDlg.getBoundingClientRect();
-    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) tagMgrDlg.close();
-  });
   tagMgrDlg.addEventListener("close", () => {
     tagMgrEditKey = null;
     tagMgrEditDraft = null;

@@ -13,3 +13,7 @@ README.md
 .DS_Store
 node_modules
 dist
+.env*
+*.db
+*.db-shm
+*.db-wal

@@ -452,16 +452,14 @@ const cmpStr = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /* Trong một ngày: việc chưa xong trước; trong đó Gấp lên đầu, rồi theo giờ (không giờ xếp cuối) — cùng quy tắc với sortAgenda. */
 export const sortDay = (items: DeadlineItem[]): DeadlineItem[] =>
-  items
-    .slice()
-    .sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.done ? 0 : cmpPri(a, b) || cmpTime(a, b)));
+  items.toSorted((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (a.done ? 0 : cmpPri(a, b) || cmpTime(a, b)));
 
 /* Theo hạn: ngày sớm trước; trong cùng một ngày, việc Gấp lên đầu, rồi theo giờ (không giờ xếp cuối). */
 export const sortAgenda = (items: DeadlineItem[]): DeadlineItem[] =>
-  items.slice().sort((a, b) => cmpStr(a.date, b.date) || cmpPri(a, b) || cmpTime(a, b));
+  items.toSorted((a, b) => cmpStr(a.date, b.date) || cmpPri(a, b) || cmpTime(a, b));
 
 export const sortDone = (items: DeadlineItem[]): DeadlineItem[] =>
-  items.slice().sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0) || cmpStr(b.date, a.date));
+  items.toSorted((a, b) => (b.doneAt || 0) - (a.doneAt || 0) || cmpStr(b.date, a.date));
 
 // ---------- Agenda ----------
 // "Cần làm": quá hạn + chưa xong từ hôm nay tới hết SOON_DAYS ngày tới (CÒN 0..7 NGÀY).
