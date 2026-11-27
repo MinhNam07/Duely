@@ -137,6 +137,9 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
   - Mọi nút/ô nhập `>= 44px`, input/select `16px` để iOS không tự zoom, tôn trọng `env(safe-area-inset-*)`.
   - **Dưới `600px`:** ô lịch cao tối thiểu `52px`, ẩn dòng trích, hiện dải chấm `.c-dots` và badge `!N`. **Từ `600px–959px`:** ô lịch cao tối thiểu `72px`, hiện 1 dòng tóm tắt đầu tiên. **Dưới `480px`:** dải 12 tháng chia 3 cột.
 
+## Dark Mode ("giấy đêm")
+Kích hoạt theo `prefers-color-scheme: dark` (trừ khi chọn Sáng) hoặc `data-theme="dark"` trên `<html>` (nút Giao diện: Tự động / Sáng / Tối, lưu ở `calendar.theme`). Token tối: nền `#191918`, bề mặt `#21211F`, chữ `#E6E4DF`, phụ `#A19F98`, viền `rgba(255,255,255,0.08)`; màu chữ trạng thái sáng hơn để đạt AA trên nền tối (xanh `#6AA8EC`, quá hạn `#EF7B74`, gấp `#E3A35A`, xong `#4CC3AE`). Nền đặc mang chữ trắng dùng token riêng `--solid-blue` / `--solid-ov` / `--solid-today`; banner & toast dùng `--inv-bg` / `--inv-fg`. Màu nhãn tối: nền pha 16% màu gốc vào bề mặt, chữ/chấm được làm sáng tới khi đạt 4.5:1 / 3:1.
+
 ## Elevation & Depth
 
 Chủ yếu phẳng với nền ấm `#F7F7F5` tạo phân lớp tự nhiên với thẻ trắng `#FFFFFF` và viền hairline `rgba(55, 53, 47, 0.09)`. Đổ bóng chỉ xuất hiện ở popover `Công cụ` và toast nổi trên mobile.

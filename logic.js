@@ -144,6 +144,7 @@
     const r = obj.version === 2 || Array.isArray(obj.items) || Array.isArray(obj) ? cleanV2(obj, now) : migrateV1(obj, now);
     if (!r.items.length) throw new Error("empty");
     r.tags = Array.isArray(obj.tags) ? cleanTags(obj.tags) : null;
+    r.tombs = cleanTombs(obj.tombs, now);
     return r;
   }
 
@@ -217,21 +218,121 @@
   }
   const allTags = items => [...new Set(items.map(it => it.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
-  // ---------- gộp khi nhập ----------
+  // ---------- bia mộ (tombstone) cho mục đã xóa ----------
+  // tombs = { [id]: thời điểm xóa (epoch ms) }. Dùng để phép gộp biết mục đã bị xóa ở máy khác,
+  // thay vì "hồi sinh" nó từ file cũ. Giữ TOMB_TTL ngày, tối đa MAX_TOMBS mục mới nhất.
+  const TOMB_TTL = 180 * 864e5;
+  const MAX_TOMBS = 5000;
+  function cleanTombs(src, now = Date.now()) {
+    const out = {};
+    if (!src || typeof src !== "object" || Array.isArray(src)) return out;
+    const rows = [];
+    for (const [id, ts] of Object.entries(src)) {
+      if (validId(id) && epoch(ts) !== null && ts <= now + 864e5 && now - ts <= TOMB_TTL) rows.push([id, ts]);
+    }
+    rows.sort((a, b) => b[1] - a[1]);
+    for (const [id, ts] of rows.slice(0, MAX_TOMBS)) out[id] = ts;
+    return out;
+  }
+  function mergeTombs(a, b) {
+    const out = { ...(a || {}) };
+    for (const [id, ts] of Object.entries(b || {})) if (!(out[id] >= ts)) out[id] = ts;
+    return out;
+  }
+  // So danh sách trước/sau một thao tác: id biến mất → thêm bia mộ; id xuất hiện lại (vd. Hoàn tác)
+  // → bỏ bia mộ và nâng updatedAt để bản khôi phục thắng bia mộ ở máy khác.
+  function trackDeletes(prevIds, list, tombs, now = Date.now()) {
+    const out = { ...(tombs || {}) };
+    const cur = new Set();
+    const items = list.map(it => {
+      cur.add(it.id);
+      if (out[it.id] === undefined) return it;
+      delete out[it.id];
+      return it.updatedAt > now ? it : { ...it, updatedAt: now };
+    });
+    for (const id of prevIds) if (!cur.has(id) && out[id] === undefined) out[id] = now;
+    return { items, tombs: out };
+  }
+
+  // ---------- gộp khi nhập (last-writer-wins theo từng mục) ----------
+  // Quy tắc: cùng id → bản có updatedAt lớn hơn thắng; mục mới trùng nội dung (ngày+tiêu đề+giờ) bị bỏ qua;
+  // bia mộ mới hơn (>=) updatedAt của mục → mục bị xóa. Kết quả không phụ thuộc thứ tự nhập và nhập lặp lại không đổi gì.
   const dupKey = it => it.date + "|" + it.title.trim() + "|" + (it.time || "");
-  function mergeItems(local, incoming) {
-    const out = local.slice();
+  function mergeItems(local, incoming, localTombs = {}, incomingTombs = {}) {
+    const tombs = mergeTombs(localTombs, incomingTombs);
+    const dead = it => tombs[it.id] !== undefined && tombs[it.id] >= it.updatedAt;
+    const out = [];
+    let removed = 0;
+    for (const it of local) {
+      if (dead(it)) removed++;
+      else out.push(it);
+    }
     const byId = new Map(out.map((it, i) => [it.id, i]));
     const keys = new Set(out.map(dupKey));
     let added = 0, updated = 0, same = 0;
     for (const it of incoming) {
+      if (dead(it)) { if (!byId.has(it.id)) same++; continue; }
       if (byId.has(it.id)) {
         const i = byId.get(it.id);
         if (it.updatedAt > out[i].updatedAt) { out[i] = it; keys.add(dupKey(it)); updated++; } else same++;
       } else if (keys.has(dupKey(it))) same++;
       else { byId.set(it.id, out.length); keys.add(dupKey(it)); out.push(it); added++; }
     }
-    return { items: out, added, updated, same };
+    for (const it of out) delete tombs[it.id];
+    return { items: out, tombs, added, updated, same, removed };
+  }
+
+  // ---------- xuất iCalendar (.ics, RFC 5545) để lịch hệ thống nhắc ----------
+  const ICS_TZ = "Asia/Ho_Chi_Minh";
+  const icsEsc = s => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  // Gấp dòng dài hơn 75 octet (UTF-8), không cắt giữa ký tự.
+  function icsFold(line) {
+    const enc = new TextEncoder();
+    if (enc.encode(line).length <= 75) return line;
+    const parts = [];
+    let cur = "", size = 0, limit = 75;
+    for (const ch of line) {
+      const n = enc.encode(ch).length;
+      if (size + n > limit) { parts.push(cur); cur = ""; size = 0; limit = 74; }
+      cur += ch; size += n;
+    }
+    parts.push(cur);
+    return parts.join("\r\n ");
+  }
+  const icsStamp = ms => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  // Chỉ xuất mục chưa xong. Có giờ: sự kiện 30 phút, nhắc trước 30 phút (Gấp: thêm nhắc trước 1 ngày).
+  // Không giờ: sự kiện cả ngày, nhắc 9:00 sáng hôm đó (Gấp: thêm 9:00 hôm trước).
+  function toICS(items, now = Date.now()) {
+    const L = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Lich Deadline//VI", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      "X-WR-CALNAME:Lịch Deadline", "X-WR-TIMEZONE:" + ICS_TZ,
+      "BEGIN:VTIMEZONE", "TZID:" + ICS_TZ, "BEGIN:STANDARD", "DTSTART:19700101T000000",
+      "TZOFFSETFROM:+0700", "TZOFFSETTO:+0700", "TZNAME:ICT", "END:STANDARD", "END:VTIMEZONE",
+    ];
+    const alarm = (trigger, title) => ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc(title), "TRIGGER;RELATED=START:" + trigger, "END:VALARM"];
+    let count = 0;
+    for (const it of sortAgenda(items.filter(x => !x.done))) {
+      const ymd = it.date.replace(/-/g, "");
+      const summary = (it.priority === "urgent" ? "[Gấp] " : "") + it.title;
+      L.push("BEGIN:VEVENT", "UID:" + it.id + "@lich-deadline", "DTSTAMP:" + icsStamp(now), "LAST-MODIFIED:" + icsStamp(it.updatedAt || now));
+      if (it.time) {
+        const [h, m] = it.time.split(":").map(Number);
+        const endMin = Math.min(h * 60 + m + 30, 23 * 60 + 59);
+        L.push("DTSTART;TZID=" + ICS_TZ + ":" + ymd + "T" + pad(h) + pad(m) + "00",
+          "DTEND;TZID=" + ICS_TZ + ":" + ymd + "T" + pad(Math.floor(endMin / 60)) + pad(endMin % 60) + "00");
+      } else {
+        L.push("DTSTART;VALUE=DATE:" + ymd, "DTEND;VALUE=DATE:" + addDays(it.date, 1).replace(/-/g, ""), "TRANSP:TRANSPARENT");
+      }
+      L.push("SUMMARY:" + icsEsc(summary));
+      if (it.tag) L.push("CATEGORIES:" + icsEsc(it.tag));
+      if (it.priority === "urgent") L.push("PRIORITY:1");
+      L.push(...alarm(it.time ? "-PT30M" : "PT9H", summary));
+      if (it.priority === "urgent") L.push(...alarm(it.time ? "-P1D" : "-PT15H", summary));
+      L.push("END:VEVENT");
+      count++;
+    }
+    L.push("END:VCALENDAR");
+    return { text: L.map(icsFold).join("\r\n") + "\r\n", count };
   }
 
   // ---------- link chia sẻ #plan= ----------
@@ -284,7 +385,7 @@
     genId, normalizeTagName, tagKey, normalizeHex, validHex, cleanItem, cleanV2, cleanTags, migrateV1, parseImport,
     isOverdue, badge, dayInfo, barSpec,
     sortDay, sortAgenda, sortDone, agendaList, summary, allTags,
-    dupKey, mergeItems, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,
+    TOMB_TTL, MAX_TOMBS, cleanTombs, mergeTombs, trackDeletes, dupKey, mergeItems, toICS, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,
   };
   if (typeof window !== "undefined") window.DL = DL;
   if (typeof module !== "undefined" && module.exports) module.exports = DL;

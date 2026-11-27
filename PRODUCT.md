@@ -7,7 +7,7 @@
 web
 
 ## Stack
-Static Web + PWA, multi-file: `index.html`, `styles.css`, `logic.js` (pure functions, `window.DL` + `module.exports`), `app.js` (DOM/state), `manifest.webmanifest`, `sw.js` (cache `deadline-v7`, network-first precache, offline; bump `CACHE` on every asset change), plus icons. No libraries, no build step, no backend. Data in `localStorage` (`calendar.deadlines.v2` for deadlines, `calendar.tags.v1` for tags and colors; legacy `calendar.notes.v1` auto-migrated). Tests: `node --test` (`test/logic.test.js`, covers `logic.js`).
+Static Web + PWA, multi-file: `index.html`, `styles.css`, `logic.js` (pure functions, `window.DL` + `module.exports`), `app.js` (DOM/state), `manifest.webmanifest`, `sw.js` (cache `deadline-v8`, network-first precache, offline; bump `CACHE` on every asset change), plus icons. No libraries, no build step, no backend. Data in `localStorage` (`calendar.deadlines.v2` for deadlines, `calendar.tags.v1` for tags and colors; legacy `calendar.notes.v1` auto-migrated). Tests: `node --test` (`test/logic.test.js`, covers `logic.js`).
 
 ## Users
 Primary: the owner, planning dates for themselves. Secondary: people the owner shares a plan with, who only view it. Mở lịch để biết ngay hôm nay là ngày mấy, thứ mấy, rồi lên kế hoạch.

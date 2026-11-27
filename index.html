@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#F7F7F5">
+<meta name="theme-color" content="#F7F7F5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191918" media="(prefers-color-scheme: dark)">
+<script>try{var t=localStorage.getItem("calendar.theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Deadline">
@@ -39,10 +41,19 @@
           <label for="gotoDate">Đi tới ngày
             <input type="date" id="gotoDate">
           </label>
+          <button type="button" class="tm-item" id="btnInstall" hidden>Cài thành ứng dụng</button>
           <button type="button" class="tm-item" id="btnShare">Chia sẻ</button>
-          <button type="button" class="tm-item" id="btnExport">Xuất JSON</button>
+          <button type="button" class="tm-item" id="btnExport">Xuất JSON (sao lưu)</button>
+          <button type="button" class="tm-item" id="btnExportIcs">Xuất ra app Lịch (.ics)</button>
           <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
           <button type="button" class="tm-item" id="btnReadonly">Chỉ xem</button>
+          <span class="tm-sub">Giao diện</span>
+          <div class="theme-seg" role="group" aria-label="Giao diện">
+            <button type="button" data-theme-val="auto" aria-pressed="true">Tự động</button>
+            <button type="button" data-theme-val="light" aria-pressed="false">Sáng</button>
+            <button type="button" data-theme-val="dark" aria-pressed="false">Tối</button>
+          </div>
+          <p class="tm-meta" id="backupInfo"></p>
         </div>
       </details>
       <button type="button" class="cbtn cbtn-pri" id="btnNew"><span id="btnNewLbl">Deadline</span></button>
@@ -92,12 +103,21 @@
             <button type="button" class="cbtn" id="mobBtnGoto">Đi tới</button>
           </div>
           <div class="mt-list">
+            <button type="button" class="mt-item" id="mobBtnInstall" hidden>Cài lên Màn hình chính</button>
             <button type="button" class="mt-item" id="mobBtnTags">Quản lý nhãn</button>
             <button type="button" class="mt-item" id="mobBtnShare">Tạo link chia sẻ</button>
-            <button type="button" class="mt-item" id="mobBtnExport">Xuất JSON</button>
+            <button type="button" class="mt-item" id="mobBtnExport">Sao lưu (xuất JSON)</button>
+            <button type="button" class="mt-item" id="mobBtnExportIcs">Xuất ra app Lịch (.ics)</button>
             <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
             <button type="button" class="mt-item" id="mobBtnReadonly" aria-pressed="false">Chỉ xem</button>
           </div>
+          <span class="mt-lbl mt-lbl-gap">Giao diện</span>
+          <div class="theme-seg" role="group" aria-label="Giao diện">
+            <button type="button" data-theme-val="auto" aria-pressed="true">Tự động</button>
+            <button type="button" data-theme-val="light" aria-pressed="false">Sáng</button>
+            <button type="button" data-theme-val="dark" aria-pressed="false">Tối</button>
+          </div>
+          <p class="mt-meta" id="mobBackupInfo"></p>
         </div>
       </section>
     </aside>
@@ -187,6 +207,21 @@
       <button type="submit" value="merge" id="importMerge" class="cbtn cbtn-pri">Gộp</button>
       <button type="submit" value="replace" class="cbtn">Thay thế toàn bộ</button>
       <button type="submit" value="cancel" class="cbtn">Hủy</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="installDialog" aria-labelledby="installTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="installTitle">Cài Lịch Deadline lên Màn hình chính</h2>
+    <ol class="install-steps">
+      <li>Bấm nút <strong>Chia sẻ</strong> trên thanh công cụ của Safari.</li>
+      <li>Chọn <strong>Thêm vào Màn hình chính</strong>, rồi bấm <strong>Thêm</strong>.</li>
+      <li>Mở Lịch Deadline từ biểu tượng mới trên Màn hình chính.</li>
+    </ol>
+    <p class="dlg-note">iPhone ưu tiên giữ dữ liệu của app đã cài lâu hơn tab Safari. Lưu ý: dữ liệu trong Safari và trong app đã cài là hai kho riêng, nên hãy Xuất JSON ở Safari rồi Nhập JSON trong app để mang dữ liệu sang.</p>
+    <div class="dlg-actions">
+      <button type="submit" value="ok" class="cbtn cbtn-pri">Đã hiểu</button>
     </div>
   </form>
 </dialog>

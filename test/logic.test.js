@@ -143,3 +143,80 @@ test("link chia sẻ #plan=: mã hóa/giải mã và tương thích v1", async (
   assert.equal((await DL.decodePlan(raw, NOW)).items[0].title, "Ghi chú cũ");
   await assert.rejects(DL.decodePlan("xabc"), /format/);
 });
+
+test("bia mộ: cleanTombs, trackDeletes", () => {
+  const now = 1_800_000_000_000;
+  const t = DL.cleanTombs({ a: now - 1000, old: now - DL.TOMB_TTL - 1, bad: "x", "": now, future: now + 2 * 864e5 }, now);
+  assert.deepEqual(t, { a: now - 1000 });
+  assert.deepEqual(DL.cleanTombs(null), {});
+  const r = DL.trackDeletes(["a", "b"], [item({ id: "a" })], {}, now);
+  assert.deepEqual(r.tombs, { b: now });
+  // Hoàn tác: b xuất hiện lại → bỏ bia mộ, nâng updatedAt
+  const u = DL.trackDeletes(["a"], [item({ id: "a" }), item({ id: "b", updatedAt: 5 })], r.tombs, now + 10);
+  assert.deepEqual(u.tombs, {});
+  assert.equal(u.items[1].updatedAt, now + 10);
+  assert.equal(u.items[0].updatedAt, NOW, "mục không có bia mộ giữ nguyên");
+});
+
+test("mergeItems với bia mộ: xóa lan truyền, không hồi sinh, giao hoán, lũy đẳng", () => {
+  const A = item({ id: "a", title: "A", updatedAt: 100 });
+  const B = item({ id: "b", title: "B", updatedAt: 100 });
+  // Máy 1 xóa b lúc 200; máy 2 vẫn còn b cũ
+  const m1 = DL.mergeItems([A, B], [A], {}, { b: 200 });
+  assert.deepEqual(m1.items.map(i => i.id), ["a"]);
+  assert.equal(m1.removed, 1);
+  assert.deepEqual(m1.tombs, { b: 200 });
+  // Nhập file cũ còn b → không hồi sinh
+  const m2 = DL.mergeItems([A], [A, B], { b: 200 }, {});
+  assert.deepEqual(m2.items.map(i => i.id), ["a"]);
+  assert.equal(m2.added, 0);
+  // Sửa sau thời điểm xóa → mục thắng bia mộ
+  const B2 = item({ id: "b", title: "B sửa", updatedAt: 300 });
+  const m3 = DL.mergeItems([A], [B2], { b: 200 }, {});
+  assert.deepEqual(m3.items.map(i => i.title), ["A", "B sửa"]);
+  assert.deepEqual(m3.tombs, {});
+  // Giao hoán (theo tập id + nội dung) và lũy đẳng
+  const C = item({ id: "c", title: "C", updatedAt: 150 });
+  const x = DL.mergeItems([A, B], [A, C], { }, { b: 200 });
+  const y = DL.mergeItems([A, C], [A, B], { b: 200 }, { });
+  const norm = r => r.items.map(i => i.id + ":" + i.updatedAt).sort();
+  assert.deepEqual(norm(x), norm(y));
+  assert.deepEqual(x.tombs, y.tombs);
+  const again = DL.mergeItems(x.items, x.items, x.tombs, x.tombs);
+  assert.deepEqual(norm(again), norm(x));
+  assert.deepEqual([again.added, again.updated, again.removed], [0, 0, 0]);
+});
+
+test("parseImport đọc tombs từ file", () => {
+  const p = DL.parseImport({ version: 2, items: [item()], tombs: { z: NOW - 10 } }, NOW);
+  assert.deepEqual(p.tombs, { z: NOW - 10 });
+  assert.deepEqual(DL.parseImport({ version: 2, items: [item()] }, NOW).tombs, {});
+});
+
+test("toICS: VEVENT, VALARM, escape, gấp dòng, bỏ mục đã xong", () => {
+  const list = [
+    item({ id: "t1", title: "Nộp báo cáo, quý; IV", time: "17:00", priority: "urgent", tag: "Báo cáo" }),
+    item({ id: "t2", title: "Sinh nhật", date: "2026-12-31" }),
+    item({ id: "t3", title: "Đã xong", done: true }),
+    item({ id: "t4", title: "Muộn", time: "23:50" }),
+  ];
+  const { text, count } = DL.toICS(list, Date.UTC(2026, 10, 27, 1, 2, 3));
+  assert.equal(count, 3);
+  assert.ok(text.startsWith("BEGIN:VCALENDAR\r\n") && text.endsWith("END:VCALENDAR\r\n"));
+  assert.ok(!text.includes("Đã xong"));
+  assert.match(text, /UID:t1@lich-deadline/);
+  assert.match(text, /DTSTART;TZID=Asia\/Ho_Chi_Minh:20261127T170000\r\nDTEND;TZID=Asia\/Ho_Chi_Minh:20261127T173000/);
+  assert.match(text, /SUMMARY:\[Gấp\] Nộp báo cáo\\, quý\\; IV/);
+  assert.match(text, /TRIGGER;RELATED=START:-PT30M/);
+  assert.match(text, /TRIGGER;RELATED=START:-P1D/);
+  assert.match(text, /DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101/);
+  assert.match(text, /TRIGGER;RELATED=START:PT9H/);
+  assert.match(text, /DTEND;TZID=Asia\/Ho_Chi_Minh:20261127T235900/, "không tràn sang ngày sau");
+  assert.match(text, /DTSTAMP:20261127T010203Z/);
+  const enc = new TextEncoder();
+  for (const line of text.split("\r\n")) assert.ok(enc.encode(line).length <= 75, "dòng quá 75 octet: " + line);
+  const long = DL.toICS([item({ title: "Dài ".repeat(60) })]).text;
+  assert.match(long, /\r\n /);
+  const unfolded = long.replace(/\r\n /g, "");
+  assert.ok(unfolded.includes("SUMMARY:" + "Dài ".repeat(60).trimEnd()) || unfolded.includes("SUMMARY:" + "Dài ".repeat(60)));
+});

@@ -132,8 +132,40 @@
     const l2 = relLum(b);
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
   }
+  // ---- Giao diện Sáng / Tối / Tự động ----
+  const THEME_KEY = "calendar.theme";
+  const mqDark = window.matchMedia("(prefers-color-scheme: dark)");
+  let themePref = "auto";
+  try {
+    const t = localStorage.getItem(THEME_KEY);
+    if (t === "light" || t === "dark") themePref = t;
+  } catch { /* localStorage bị chặn: dùng Tự động */ }
+  const isDark = () => themePref === "dark" || (themePref === "auto" && mqDark.matches);
+
+  // Màu nhãn trên nền tối: nền pha 16% màu gốc vào bề mặt tối, chữ/chấm được làm sáng dần tới khi đạt AA.
+  const RGB_SURF_DARK = [33, 33, 31];
+  const RGB_INK_LIGHT = [240, 238, 233];
+  function colorSpecDark(norm) {
+    const base = hexToRgb(norm);
+    const bgRgb = mixRgb(RGB_SURF_DARK, base, 0.16);
+    const bdRgb = mixRgb(RGB_SURF_DARK, base, 0.4);
+    const lift = (min) => {
+      for (let step = 0; step <= 25; step++) {
+        const cand = mixRgb(base, RGB_INK_LIGHT, step * 0.04);
+        if (contrastRatio(cand, bgRgb) >= min && contrastRatio(cand, RGB_SURF_DARK) >= min) return cand;
+      }
+      return RGB_INK_LIGHT;
+    };
+    return { bg: rgbToHex(bgRgb), fg: rgbToHex(lift(4.5)), dot: rgbToHex(lift(3)), bd: rgbToHex(bdRgb) };
+  }
+
   function colorSpecFromHex(hex) {
     const norm = DL.normalizeHex(hex) || "#7a7872";
+    if (isDark()) {
+      const ck = "d" + norm;
+      if (!COLOR_SPEC_CACHE.has(ck)) COLOR_SPEC_CACHE.set(ck, colorSpecDark(norm));
+      return COLOR_SPEC_CACHE.get(ck);
+    }
     const preset = SWATCH_BY_HEX.get(norm);
     if (preset) return { bg: preset.bg, fg: preset.fg, dot: preset.dot, bd: preset.bd };
     const hit = COLOR_SPEC_CACHE.get(norm);
@@ -221,6 +253,41 @@
     return out;
   }
 
+  // ---- Bản sao IndexedDB (kv đơn giản) ----
+  // Không bao giờ ném lỗi ra ngoài: IndexedDB có thể bị tắt (chế độ riêng tư, file://) hoặc treo khi mở.
+  const META_KEY = "calendar.meta.v1";
+  const IDB = (() => {
+    let dbp = null;
+    const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+    function open() {
+      if (!dbp) {
+        dbp = withTimeout(new Promise((res, rej) => {
+          if (!window.indexedDB) { rej(new Error("no-idb")); return; }
+          const r = indexedDB.open("lich-deadline", 1);
+          r.onupgradeneeded = () => r.result.createObjectStore("kv");
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => rej(r.error);
+          r.onblocked = () => rej(new Error("blocked"));
+        }), 2000).catch(e => { dbp = null; throw e; });
+      }
+      return dbp;
+    }
+    function run(mode, fn) {
+      return open().then(db => new Promise((res, rej) => {
+        const tx = db.transaction("kv", mode);
+        const req = fn(tx.objectStore("kv"));
+        tx.oncomplete = () => res(req && req.result);
+        tx.onerror = tx.onabort = () => rej(tx.error);
+      }));
+    }
+    let chain = Promise.resolve();
+    return {
+      get: k => withTimeout(run("readonly", s => s.get(k)), 2000).catch(() => undefined),
+      // Ghi tuần tự để bản mới nhất luôn là bản ghi cuối.
+      put: (k, v) => { chain = chain.then(() => run("readwrite", s => s.put(v, k))).catch(() => {}); return chain; },
+    };
+  })();
+
   // ---- Trạng thái UI & focus ----
   const mqCompact = window.matchMedia("(max-width: 959.98px)");
   const isMobile = () => mqCompact.matches;
@@ -280,6 +347,8 @@
   $("btnShare").prepend(svgIcon("share", 14));
   $("btnExport").prepend(svgIcon("download", 14));
   $("btnImport").prepend(svgIcon("upload", 14));
+  $("btnExportIcs").prepend(svgIcon("calendar", 14));
+  $("btnInstall").prepend(svgIcon("plus", 14));
   $("btnMobSearch").append(svgIcon("search", 18));
   $("mpPrevYear").append(svgIcon("prev", 14));
   $("mpNextYear").append(svgIcon("next", 14));
@@ -290,6 +359,8 @@
   $("mobBtnShare").prepend(svgIcon("share", 16));
   $("mobBtnExport").prepend(svgIcon("download", 16));
   $("mobBtnImport").prepend(svgIcon("upload", 16));
+  $("mobBtnExportIcs").prepend(svgIcon("calendar", 16));
+  $("mobBtnInstall").prepend(svgIcon("plus", 16));
   $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
   $("qaTimeBtn").append(svgIcon("clock", 16));
   $("mobBtnTags").prepend(svgIcon("tag", 16));
@@ -336,19 +407,53 @@
     let statusMsg = "";
     let statusErr = false;
 
+    let tombs = {};
+    let savedIds = new Set();
+    let lsSavedAt = 0;
+    let meta = loadMeta();
+    let storagePersisted = null;
+
     const notify = () => { if (typeof hooks.render === "function") hooks.render(); };
 
-    function persist(list) {
+    function loadMeta() {
       try {
-        localStorage.setItem(DL.STORE_V2, JSON.stringify({ version: 2, items: list }));
+        const m = JSON.parse(localStorage.getItem(META_KEY) || "{}");
+        return { lastBackupAt: Number(m.lastBackupAt) || 0, nudgedAt: Number(m.nudgedAt) || 0 };
+      } catch {
+        return { lastBackupAt: 0, nudgedAt: 0 };
+      }
+    }
+    function saveMeta() {
+      try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* bỏ qua */ }
+      IDB.put("meta", meta);
+    }
+    function markBackup() {
+      meta.lastBackupAt = Date.now();
+      saveMeta();
+    }
+
+    // Ghi localStorage (kho chính, đồng bộ giữa các tab) + bản sao IndexedDB (dự phòng khi localStorage bị xóa/đầy).
+    function persist(list, tombList) {
+      const payload = { version: 2, savedAt: Date.now(), items: list, tombs: tombList || {} };
+      IDB.put("deadlines", payload);
+      try {
+        localStorage.setItem(DL.STORE_V2, JSON.stringify(payload));
+        lsSavedAt = payload.savedAt;
         return true;
       } catch {
-        say("Không lưu được vào trình duyệt (localStorage bị chặn hoặc đầy).", true);
+        say("Không lưu được vào localStorage (bị chặn hoặc đầy). Bản sao IndexedDB vẫn được ghi nếu trình duyệt cho phép.", true);
         return false;
       }
     }
 
-    const save = () => persist(items);
+    // Mọi thao tác đổi danh sách đều đi qua đây: mục biến mất → bia mộ, mục quay lại (Hoàn tác) → bỏ bia mộ.
+    function save() {
+      const tr = DL.trackDeletes(savedIds, items, tombs);
+      items = tr.items;
+      tombs = DL.cleanTombs(tr.tombs);
+      savedIds = new Set(items.map(it => it.id));
+      return persist(items, tombs);
+    }
     const data = () => (readonly ? shared : items);
 
     function loadItems() {
@@ -359,17 +464,20 @@
         if (raw === null) legacy = localStorage.getItem(DL.LEGACY_V1);
       } catch {
         say("Trình duyệt đang chặn localStorage: dữ liệu sẽ không được lưu.", true);
-        return { items: [], note: null };
+        return { items: [], tombs: {}, savedAt: 0, note: null };
       }
       if (raw !== null) {
-        let r;
+        let r, parsed;
         try {
-          r = DL.cleanV2(JSON.parse(raw));
+          parsed = JSON.parse(raw);
+          r = DL.cleanV2(parsed);
         } catch {
-          return { items: [], note: ["Dữ liệu lưu trong trình duyệt bị lỗi định dạng.", true] };
+          return { items: [], tombs: {}, savedAt: 0, note: ["Dữ liệu lưu trong trình duyệt bị lỗi định dạng.", true] };
         }
         return {
           items: r.items,
+          tombs: DL.cleanTombs(parsed && parsed.tombs),
+          savedAt: (parsed && Number(parsed.savedAt)) || 0,
           note: r.skipped ? ["Vượt giới hạn " + DL.MAX_ITEMS + " deadline: bỏ qua " + r.skipped + " mục.", true] : null,
         };
       }
@@ -377,8 +485,10 @@
         let r = null;
         try { r = DL.migrateV1(JSON.parse(legacy)); } catch { r = null; }
         if (r && r.items.length) {
-          persist(r.items);
+          persist(r.items, {});
           return {
+            tombs: {},
+            savedAt: lsSavedAt,
             items: r.items,
             note: r.skipped
               ? ["Đã chuyển " + r.items.length + " ghi chú cũ; bỏ qua " + r.skipped + " mục vượt giới hạn " + DL.MAX_ITEMS + ".", true]
@@ -386,10 +496,11 @@
           };
         }
       }
-      return { items: [], note: null };
+      return { items: [], tombs: {}, savedAt: 0, note: null };
     }
 
     function persistTags(list) {
+      IDB.put("tags", { version: 1, savedAt: Date.now(), tags: list });
       try {
         localStorage.setItem(DL.STORE_TAGS, JSON.stringify({ version: 1, tags: list }));
         return true;
@@ -894,22 +1005,54 @@
       });
     }
 
-    function exportJSON() {
-      const list = data();
-      const payload = readonly
-        ? { version: 2, exportedAt: Date.now(), items: list }
-        : { version: 2, exportedAt: Date.now(), items: list, tags: snapshotTags() };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const a = el("a", {
-        href: URL.createObjectURL(blob),
-        download: "deadline-" + DL.getTodayKey() + ".json",
-      });
+    // Trên điện thoại (có Web Share với file): mở bảng chia sẻ để gửi qua Zalo/AirDrop/Lưu vào Tệp;
+    // ngược lại tải file xuống. Trả về true nếu đã chia sẻ/tải, false nếu người dùng hủy.
+    async function deliverFile(text, name, type) {
+      const blob = new Blob([text], { type });
+      if (hooks.preferShare && hooks.preferShare() && typeof navigator.share === "function" && typeof File === "function") {
+        const file = new File([blob], name, { type });
+        let can = false;
+        try { can = !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch { can = false; }
+        if (can) {
+          try {
+            await navigator.share({ files: [file], title: name });
+            return true;
+          } catch (err) {
+            if (err && err.name === "AbortError") return false;
+          }
+        }
+      }
+      const a = el("a", { href: URL.createObjectURL(blob), download: name });
       document.body.append(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      say("Đã xuất file JSON (" + list.length + " deadline).");
+      return true;
     }
+
+    async function exportJSON() {
+      const list = data();
+      const payload = readonly
+        ? { version: 2, exportedAt: Date.now(), items: list }
+        : { version: 2, exportedAt: Date.now(), items: list, tombs, tags: snapshotTags() };
+      const ok = await deliverFile(JSON.stringify(payload, null, 2), "deadline-" + DL.getTodayKey() + ".json", "application/json");
+      if (!ok) return;
+      if (!readonly) markBackup();
+      say("Đã xuất file JSON (" + list.length + " deadline). Giữ file này ở nơi khác (Drive, iCloud, Zalo Cloud) làm bản sao lưu.");
+      renderAll();
+    }
+
+    async function exportICS() {
+      const r = DL.toICS(data());
+      if (!r.count) {
+        say("Không có deadline nào chưa xong để xuất ra lịch.", true);
+        return;
+      }
+      const ok = await deliverFile(r.text, "deadline-" + DL.getTodayKey() + ".ics", "text/calendar");
+      if (ok) say("Đã xuất " + r.count + " deadline chưa xong ra file .ics. Mở file bằng app Lịch để được nhắc trước giờ hạn.");
+    }
+
+    const backupInfo = () => ({ lastBackupAt: meta.lastBackupAt, persisted: storagePersisted });
 
     async function prepareImport(file) {
       if (!file) return null;
@@ -920,13 +1063,14 @@
         say("File không đúng định dạng hoặc không có deadline nào hợp lệ.", true);
         return null;
       }
-      const merged = DL.mergeItems(items, parsed.items);
+      const merged = DL.mergeItems(items, parsed.items, tombs, parsed.tombs);
       pendingImport = parsed;
       const info = {
         total: parsed.items.length,
         added: merged.added,
         updated: merged.updated,
         same: merged.same,
+        removed: merged.removed,
         currentCount: items.length,
         skipped: parsed.skipped,
         invalid: parsed.invalid,
@@ -942,9 +1086,10 @@
       if (!r || (mode !== "merge" && mode !== "replace")) return;
       lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags(), label: "nhập JSON" };
       if (mode === "merge") {
-        const m = DL.mergeItems(items, r.items);
+        const m = DL.mergeItems(items, r.items, tombs, r.tombs);
         const cut = Math.max(0, m.items.length - DL.MAX_ITEMS);
         items = m.items.slice(0, DL.MAX_ITEMS);
+        tombs = m.tombs;
         let nextTags = tags.map(t => ({ ...t }));
         if (r.tags && r.tags.length) {
           const idxByKey = new Map(nextTags.map((t, i) => [DL.tagKey(t.name), i]));
@@ -963,7 +1108,8 @@
         const ok = save() && saveTags();
         if (ok) {
           say(
-            "Đã gộp: " + m.added + " mới · " + m.updated + " cập nhật · " + m.same + " trùng/cũ hơn." +
+            "Đã gộp: " + m.added + " mới · " + m.updated + " cập nhật · " + m.same + " trùng/cũ hơn" +
+              (m.removed ? " · " + m.removed + " xóa theo máy kia" : "") + "." +
               (cut ? " Bỏ qua " + cut + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : ""),
             !!cut,
             true
@@ -1254,10 +1400,14 @@
     window.addEventListener("focus", bgRefresh);
     window.addEventListener("hashchange", applyHash);
     window.addEventListener("storage", e => {
+      if (e.key === META_KEY) { meta = loadMeta(); bgRefresh(); return; }
       if (e.key !== DL.STORE_V2 && e.key !== DL.STORE_TAGS && e.key !== null) return;
       if (e.key === DL.STORE_V2 || e.key === null) {
         const loaded = loadItems();
         items = loaded.items;
+        tombs = loaded.tombs || {};
+        lsSavedAt = loaded.savedAt || 0;
+        savedIds = new Set(items.map(it => it.id));
         if (editingId && !items.some(it => it.id === editingId)) {
           editingId = null;
           editingWhere = null;
@@ -1274,16 +1424,77 @@
       }
     });
 
-    function init() {
+    // Nếu bản IndexedDB mới hơn localStorage (localStorage bị xóa hoặc ghi lỗi) → khôi phục; ngược lại → làm mới bản sao.
+    async function reconcileWithMirror() {
+      const [mi, mt, mm] = await Promise.all([IDB.get("deadlines"), IDB.get("tags"), IDB.get("meta")]);
+      let note = null;
+      const miAt = mi ? Number(mi.savedAt) || 0 : 0;
+      if (mi && Array.isArray(mi.items) && miAt > lsSavedAt) {
+        const r = DL.cleanV2(mi);
+        if (r.items.length || !items.length) {
+          items = r.items;
+          tombs = DL.cleanTombs(mi.tombs);
+          savedIds = new Set(items.map(it => it.id));
+          persist(items, tombs);
+          if (items.length) note = ["Đã khôi phục " + items.length + " deadline từ bản sao dự phòng trong trình duyệt.", false];
+        }
+      } else if (items.length || Object.keys(tombs).length) {
+        IDB.put("deadlines", { version: 2, savedAt: lsSavedAt || Date.now(), items, tombs });
+      }
+      if (mt && Array.isArray(mt.tags) && tagsNeedSeedSave) {
+        tags = appendMissingItemTags(DL.cleanTags(mt.tags), items);
+        tagsNeedSeedSave = false;
+        saveTags();
+      } else if (!tagsNeedSeedSave && !mt) {
+        IDB.put("tags", { version: 1, savedAt: Date.now(), tags });
+      }
+      if (mm && Number(mm.lastBackupAt) > meta.lastBackupAt) {
+        meta.lastBackupAt = Number(mm.lastBackupAt);
+        saveMeta();
+      }
+      return note;
+    }
+
+    async function checkPersist() {
+      try {
+        if (!navigator.storage || typeof navigator.storage.persisted !== "function") return;
+        storagePersisted = await navigator.storage.persisted();
+        if (!storagePersisted && typeof navigator.storage.persist === "function") storagePersisted = await navigator.storage.persist();
+      } catch {
+        storagePersisted = null;
+      }
+    }
+
+    function backupNudge() {
+      if (readonly || items.length < 3) return null;
+      const now = Date.now();
+      if (now - meta.nudgedAt < 3 * 864e5) return null;
+      const days = meta.lastBackupAt ? Math.floor((now - meta.lastBackupAt) / 864e5) : null;
+      if (days !== null && days < 14) return null;
+      meta.nudgedAt = now;
+      saveMeta();
+      return [
+        (days === null ? "Bạn chưa sao lưu lần nào." : "Đã " + days + " ngày chưa sao lưu.") +
+          " Dữ liệu chỉ nằm trong trình duyệt này: vào Công cụ → Xuất JSON để giữ một bản an toàn.",
+        false,
+      ];
+    }
+
+    async function init() {
       const boot = loadItems();
       items = boot.items;
+      tombs = boot.tombs || {};
+      lsSavedAt = boot.savedAt || 0;
+      savedIds = new Set(items.map(it => it.id));
       const tagBoot = loadTags(items);
       tags = tagBoot.tags;
       tagsNeedSeedSave = tagBoot.needsSave;
-      return applyHash().then(() => {
-        if (tagsNeedSeedSave && !readonly && saveTags()) tagsNeedSeedSave = false;
-        if (boot.note) say(boot.note[0], boot.note[1]);
-      });
+      const [restoreNote] = await Promise.all([reconcileWithMirror().catch(() => null), checkPersist()]);
+      await applyHash();
+      if (tagsNeedSeedSave && !readonly && saveTags()) tagsNeedSeedSave = false;
+      const note = boot.note || restoreNote || backupNudge();
+      if (note) say(note[0], note[1]);
+      renderAll();
     }
 
     return {
@@ -1318,6 +1529,8 @@
       rescheduleAllOverdueToday,
       undoLast,
       exportJSON,
+      exportICS,
+      backupInfo,
       prepareImport,
       applyImport,
       requestPurgeDone,
@@ -1338,8 +1551,10 @@
     };
   }
 
+  const mqCoarse = window.matchMedia("(pointer: coarse)");
   const ctrl = createController({
     render,
+    preferShare: () => isMobile() || mqCoarse.matches,
     onStatus(msg, err, lastUndo) {
       lastStatusMsg = msg || "";
       const bar = $("statusBar");
@@ -1383,7 +1598,8 @@
     },
     onOpenImport(info) {
       $("importStats").textContent =
-        "File có " + info.total + " mục: " + info.added + " mới · " + info.updated + " cập nhật · " + info.same + " trùng/cũ hơn." +
+        "File có " + info.total + " mục: " + info.added + " mới · " + info.updated + " cập nhật · " + info.same + " trùng/cũ hơn" +
+        (info.removed ? " · " + info.removed + " sẽ bị xóa (đã xóa ở máy kia)" : "") + "." +
         (info.tagCount ? " Kèm " + info.tagCount + " nhãn." : "");
       $("importWarn").textContent = "Thay thế sẽ xóa " + info.currentCount + " deadline hiện có trên máy này.";
       const skip = $("importSkip");
@@ -3122,7 +3338,23 @@
       closeMonthPicker(false);
     }
   });
+  function renderBackupInfo() {
+    const s = ctrl.getState();
+    const b = ctrl.backupInfo();
+    let txt;
+    if (s.readonly) txt = "Đang ở chế độ chỉ xem: dữ liệu không được lưu trên máy này.";
+    else {
+      const days = b.lastBackupAt ? Math.floor((Date.now() - b.lastBackupAt) / 864e5) : null;
+      txt = "Sao lưu lần cuối: " + (days === null ? "chưa có" : days === 0 ? "hôm nay" : days + " ngày trước") + ".";
+      if (b.persisted === true) txt += " Trình duyệt đã cấp lưu trữ bền.";
+      else if (b.persisted === false) txt += " Trình duyệt có thể tự xóa dữ liệu nếu lâu không mở: nên sao lưu định kỳ.";
+    }
+    $("backupInfo").textContent = txt;
+    $("mobBackupInfo").textContent = txt;
+  }
+
   function render() {
+    renderBackupInfo();
     renderCmdBar();
     renderLeftRail();
     renderGrid();
@@ -3151,6 +3383,7 @@
     if (inp && inp.getClientRects().length > 0) { inp.focus(); inp.select(); }
   });
   $("btnExport").addEventListener("click", () => ctrl.exportJSON());
+  $("btnExportIcs").addEventListener("click", () => { closeTools(false); ctrl.exportICS(); });
   $("btnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
   $("btnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
 
@@ -3203,6 +3436,7 @@
     if (row) row.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
   $("mobBtnExport").addEventListener("click", () => ctrl.exportJSON());
+  $("mobBtnExportIcs").addEventListener("click", () => ctrl.exportICS());
   $("mobBtnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
   $("mobBtnTags").addEventListener("click", () => openTagManager($("mobBtnTags")));
   $("mobBtnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
@@ -3295,9 +3529,100 @@
   }
   mqCompact.addEventListener("change", handleViewportChange);
 
+  // ---- Giao diện Sáng / Tối / Tự động (UI) ----
+  function syncThemeUI() {
+    for (const b of document.querySelectorAll("[data-theme-val]")) {
+      b.setAttribute("aria-pressed", String(b.dataset.themeVal === themePref));
+    }
+    for (const m of document.querySelectorAll('meta[name="theme-color"]')) {
+      const forDark = themePref === "auto" ? (m.getAttribute("media") || "").includes("dark") : isDark();
+      m.setAttribute("content", forDark ? "#191918" : "#F7F7F5");
+    }
+  }
+  function onThemeChanged() {
+    syncThemeUI();
+    render();
+    if (tagMgrDlg && tagMgrDlg.open) renderTagManager();
+  }
+  function setTheme(v) {
+    if (v !== "auto" && v !== "light" && v !== "dark") return;
+    themePref = v;
+    try {
+      if (v === "auto") localStorage.removeItem(THEME_KEY);
+      else localStorage.setItem(THEME_KEY, v);
+    } catch { /* chỉ áp dụng cho phiên này */ }
+    if (v === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", v);
+    onThemeChanged();
+  }
+  for (const b of document.querySelectorAll("[data-theme-val]")) {
+    b.addEventListener("click", () => setTheme(b.dataset.themeVal));
+  }
+  mqDark.addEventListener("change", () => { if (themePref === "auto") onThemeChanged(); });
+  window.addEventListener("storage", e => {
+    if (e.key !== THEME_KEY) return;
+    setTheme(e.newValue === "light" || e.newValue === "dark" ? e.newValue : "auto");
+  });
+  syncThemeUI();
+
+  // ---- Cài đặt PWA: prompt của Chromium hoặc hướng dẫn thủ công trên iOS ----
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let installPrompt = null;
+  function syncInstallUI() {
+    const show = !isStandalone() && (!!installPrompt || isIOS);
+    $("btnInstall").hidden = !show;
+    $("mobBtnInstall").hidden = !show;
+  }
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    installPrompt = e;
+    syncInstallUI();
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    syncInstallUI();
+    ctrl.say("Đã cài Lịch Deadline. Mở từ biểu tượng ứng dụng để dùng như app.");
+  });
+  async function startInstall(trigger) {
+    closeTools(false);
+    if (installPrompt) {
+      const p = installPrompt;
+      installPrompt = null;
+      p.prompt();
+      try { await p.userChoice; } catch { /* bỏ qua */ }
+      syncInstallUI();
+      return;
+    }
+    captureFocus();
+    $("installDialog").showModal();
+    if (trigger) trigger.blur();
+  }
+  $("btnInstall").addEventListener("click", e => startInstall(e.currentTarget));
+  $("mobBtnInstall").addEventListener("click", e => startInstall(e.currentTarget));
+  $("installDialog").addEventListener("close", restoreDialogFocus);
+  syncInstallUI();
+
+  // ---- Mở từ shortcut (?action=new|today) hoặc từ menu Chia sẻ của Android (share_target: title/text/url) ----
+  function handleLaunchParams() {
+    const q = new URLSearchParams(location.search);
+    const action = q.get("action");
+    const sharedText = [q.get("title"), q.get("text"), q.get("url")].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    if (!action && !sharedText) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (ctrl.getState().readonly) return;
+    if (action === "today") {
+      mobTab = "cal";
+      ctrl.goToday();
+      return;
+    }
+    if (sharedText) addDraft.title = sharedText.slice(0, DL.TITLE_MAX);
+    render();
+    focusAdd();
+  }
+
   // ---- Khởi động PWA ----
-  ctrl.init();
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  ctrl.init().then(handleLaunchParams);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
   }

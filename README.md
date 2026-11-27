@@ -33,9 +33,16 @@
 - **Lưu cục bộ (`localStorage`)**:
   - `calendar.deadlines.v2`: danh sách deadline (tối đa 2.000 mục), tự động migrate từ `calendar.notes.v1`.
   - `calendar.tags.v1`: danh sách nhãn và màu tùy chỉnh (tối đa 60 nhãn).
+  - `calendar.meta.v1`: thời điểm sao lưu gần nhất. `calendar.theme`: giao diện (`light` / `dark`, không có = Tự động).
+  - **Bản sao IndexedDB** (`lich-deadline` → `kv`): mỗi lần lưu cũng ghi một bản vào IndexedDB; khi mở app, nếu bản này mới hơn localStorage (localStorage bị xóa hoặc ghi lỗi) thì tự khôi phục. App xin `navigator.storage.persist()`, hiện "Sao lưu lần cuối" trong Công cụ và nhắc sao lưu khi quá 14 ngày.
+  - **Bia mộ (tombstone)**: mục bị xóa được ghi `tombs: { id: thời điểm xóa }` (giữ 180 ngày) để khi Gộp file từ máy khác, mục đã xóa không bị "hồi sinh"; bản sửa mới hơn thời điểm xóa vẫn thắng.
 - **Chia sẻ chỉ xem**: tạo URL `#plan=` nén dữ liệu để người nhận xem toàn bộ kế hoạch mà không cần cài đặt hay chỉnh sửa.
+- **Xuất ra app Lịch (`.ics`)**: xuất các deadline chưa xong thành sự kiện iCalendar (giờ Việt Nam) kèm nhắc trước 30 phút (không có giờ: nhắc 9:00 sáng hôm đó; việc `Gấp` thêm một nhắc trước 1 ngày), để app Lịch của điện thoại/máy tính nhắc giúp kể cả khi Lịch Deadline đang đóng.
 - **Xuất / Nhập JSON**: xuất file `deadline-YYYY-MM-DD.json` (kèm danh sách nhãn ở chế độ thường, ẩn nhãn riêng khi đang bật `Chỉ xem`) và nhập lại theo chế độ `Gộp` hoặc `Thay thế toàn bộ` (tương thích ngược với file v1 và v2 cũ).
-- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v7`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
+- **Trên điện thoại**, Xuất JSON và `.ics` mở bảng chia sẻ của hệ thống (gửi qua Zalo, AirDrop, Lưu vào Tệp) thay vì tải xuống.
+- **Cài đặt**: mục "Cài lên Màn hình chính" (hướng dẫn từng bước trên iPhone/iPad, hoặc hộp thoại cài của Chrome/Edge). Manifest có shortcut `Thêm deadline` / `Hôm nay` (`?action=new|today`) và `share_target` để chia sẻ văn bản/link từ app khác vào ô thêm việc (Android).
+- **Giao diện Sáng / Tối / Tự động** trong Công cụ; chế độ tối dùng bảng màu "giấy đêm" đạt WCAG AA, màu nhãn tùy chỉnh được tính lại cho nền tối.
+- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v8`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
 
 ## Cấu trúc mã nguồn
 
