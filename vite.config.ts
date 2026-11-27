@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => {
       filename: "sw.js",
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["Duely-calendar.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
+      includeAssets: ["Duely.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
       manifest: {
         id: "./",
         name: "Duely",
