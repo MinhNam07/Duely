@@ -26,7 +26,8 @@ Cập nhật lần cuối: 2026-11-28
 ## Quy ước
 - Trả lời tiếng Việt. Server thử nghiệm cục bộ: `python3 -m http.server 4173` → `http://127.0.0.1:4173/`.
 - Kiểm tra: `node --check logic.js && node --check app.js && node --test` (`test/logic.test.js`, 18/18 test), `impeccable detect --json`, và headless Chromium trên `http://127.0.0.1:4173/` (dọn `localStorage`/`indexedDB` trước/sau khi đo).
-- Git: `.gitignore` bỏ qua `.DS_Store`; nhánh chính `main`, repo GitHub `MinhNam07/Duely` (thư mục `/Users/henrynguyen/Duely`).
+- Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`; nhánh chính `main`, repo GitHub `MinhNam07/Duely` (thư mục `/Users/henrynguyen/Duely`).
+- Deploy: Vercel project `duely` (team `nam-duong-tea`), Production URL `https://duely-two.vercel.app`, liên kết GitHub `MinhNam07/Duely`.
 
 ## Tiêu chí "xong"
 - Mở `index.html` thấy Calm Workspace tháng hiện tại với dữ liệu thật (`calendar.deadlines.v2` / migrate `v1`); thêm/sửa/xong/xóa/dời deadline; `Lên lại kế hoạch` quá hạn; `Danh sách việc` & tìm kiếm đúng; `<960px` bottom dock + Quick-Add mượt không tràn ngang ở 375px/320px; `#plan=` chỉ xem; xuất/nhập JSON & `.ics`; Sáng/Tối; offline trên localhost/https; `node --test` và `impeccable detect` đạt.
@@ -51,3 +52,4 @@ Cập nhật lần cuối: 2026-11-28
 - Đồng bộ PC ↔ điện thoại qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
 
 - 2026-11-28 – Đã hoàn thành Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`sw.js` `CACHE = "deadline-v30"`, 18/18 unit test, `impeccable detect --json` `[]`, headless Chromium kiểm tra `1440×900`, `1280×800`, `768×900`, `375×812`, `320×660` đều 0 lỗi và `overflowX: 0`).
+- 2026-11-27 – Chuẩn bị repo, commit tài liệu đánh giá/nghiên cứu (`34e1f2d`), push `origin/main` và deploy production lên Vercel (`https://duely-two.vercel.app`).
