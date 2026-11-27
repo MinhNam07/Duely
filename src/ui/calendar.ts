@@ -32,7 +32,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
   for (let m = 0; m < 12; m++) {
     const st = stats[m];
     const first = new Date(s.view.y, m, 1);
-    const firstDow = first.getDay();
+    const firstDow = (first.getDay() + 6) % 7;
     const totalDays = new Date(s.view.y, m + 1, 0).getDate();
     const cells: HTMLElement[] = [];
     for (let p = 0; p < firstDow; p++) {
@@ -117,7 +117,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
         el(
           "div",
           { class: "ydows", "aria-hidden": "true" },
-          ["CN", "T2", "T3", "T4", "T5", "T6", "T7"].map((d) => el("span", { text: d })),
+          ["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d) => el("span", { text: d })),
         ),
         el("div", { class: "ydays" }, cells),
       ),
@@ -156,9 +156,10 @@ export function renderGrid(ctx: UiContext): void {
   } else {
     const first = new Date(s.view.y, s.view.m, 1);
     const totalDays = new Date(s.view.y, s.view.m + 1, 0).getDate();
-    const rows = Math.ceil((first.getDay() + totalDays) / 7);
+    const firstDow = (first.getDay() + 6) % 7;
+    const rows = Math.ceil((firstDow + totalDays) / 7);
     const cellCount = rows * 7;
-    const startKey = key(new Date(s.view.y, s.view.m, 1 - first.getDay()));
+    const startKey = key(new Date(s.view.y, s.view.m, 1 - firstDow));
 
     const prevDate = new Date(s.view.y, s.view.m - 1, 1);
     const nextDate = new Date(s.view.y, s.view.m + 1, 1);
