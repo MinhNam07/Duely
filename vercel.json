@@ -38,7 +38,7 @@
       ]
     },
     {
-      "source": "/:icon(icon-192\\.png|icon-512\\.png|icon\\.svg|apple-touch-icon\\.png)",
+      "source": "/:icon(Duely-calendar\\.png|icon-192\\.png|icon-512\\.png|apple-touch-icon\\.png)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" }
       ]

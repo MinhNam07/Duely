@@ -640,7 +640,7 @@ interface NavigatorWithStandalone extends Navigator {
   window.addEventListener("appinstalled", () => {
     installPrompt = null;
     syncInstallUI();
-    ctrl.say("Đã cài Lịch Deadline. Mở từ biểu tượng ứng dụng để dùng như app.");
+    ctrl.say("Đã cài Duely. Mở từ biểu tượng ứng dụng để dùng như app.");
   });
   async function startInstall(trigger: HTMLElement | null): Promise<void> {
     closeTools(false);

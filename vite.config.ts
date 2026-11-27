@@ -41,11 +41,11 @@ export default defineConfig(({ mode }) => {
       filename: "sw.js",
       registerType: "autoUpdate",
       injectRegister: "auto",
-      includeAssets: ["icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
+      includeAssets: ["Duely-calendar.png", "icon-192.png", "icon-512.png", "apple-touch-icon.png"],
       manifest: {
         id: "./",
-        name: "Lịch Deadline",
-        short_name: "Deadline",
+        name: "Duely",
+        short_name: "Duely",
         description: "Lịch theo dõi deadline cá nhân ngoại tuyến",
         lang: "vi",
         start_url: "./",
@@ -56,7 +56,6 @@ export default defineConfig(({ mode }) => {
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-          { src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
         ],
         shortcuts: [
           {

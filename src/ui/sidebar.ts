@@ -625,7 +625,7 @@ export function renderRangeModule(ctx: UiContext): void {
             type: "button",
             class: "cbtn",
             text: "Gửi qua app",
-            onclick: () => navigator.share({ title: "Lịch Deadline", url: inp.value }).catch(() => {}),
+            onclick: () => navigator.share({ title: "Duely", url: inp.value }).catch(() => {}),
           })
         : null,
     );
