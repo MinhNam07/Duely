@@ -1,13 +1,13 @@
 # Project memory
-Cập nhật lần cuối: 2026-11-28
+Cập nhật lần cuối: 2026-11-27
 
 ## Mục tiêu & người dùng
 - Lịch Deadline cá nhân (Static Web + PWA, offline, cài được) trên máy tính và điện thoại: theo dõi deadline (xong/chưa, giờ, gấp, nhãn, đếm ngược, quá hạn), xem tháng, đếm khoảng ngày, chia sẻ chỉ xem. (trước: lịch ghi chú 1 file calendar.html, đổi 2026-11-26)
 - Người dùng chính là chủ lịch; người nhận link chỉ xem.
 
 ## Phạm vi
-- Bắt buộc: lưới tháng + chế độ Xem Năm (`Tháng | Năm` trong `.cal-center`, lưới 12 tháng đầy đủ các ngày, kéo/Shift+bấm chọn khoảng xuyên tháng), đặt deadline theo khoảng ngày (`startDate` tùy chọn, tạo từ Đếm khoảng dạng 1 việc kéo dài `startDate → date` hoặc mỗi ngày 1 việc `<= 60` ngày, hiển thị `Bắt đầu` / `Đang diễn ra · Ngày X/Y` / `Hạn chót`, tổng số/quá hạn đếm 1 lần theo `date`), trước/sau/hôm nay (header thống nhất trong `.cal-center`), đi tới ngày, đếm khoảng, dải mật độ 12 tháng (ẩn khi ở Xem Năm), tìm kiếm nhanh (`/`), deadline v2 (thêm/sửa/dời/xong/xóa, giờ 24h, Gấp, nhãn + quick chips, `Lên lại kế hoạch` từng việc & dời hàng loạt), `Danh sách việc` (`7 ngày tới` / `Chưa xong` / `Đã xong` + lọc nhãn; việc quá hạn chỉ ở `Quá hạn`), `<960px` bottom dock (`Lịch` / `Việc` / `Mới` / `Công cụ`) + Quick-Add bottom sheet, link `#plan=` chỉ xem, Xuất/Nhập JSON (v1+v2, Gộp/Thay thế, tombstone), xuất `.ics`, Sáng/Tối/Tự động, PWA offline.
-- Không làm: view tuần, âm lịch, ngày lễ, backend/đồng bộ tự động, nút "Lưu vào lịch của tôi" ở chế độ chỉ xem, giữ thư mục `preview/`. (trước: không làm view tuần/năm dạng lưới, đổi 2026-11-28)
+- Bắt buộc: lưới tháng + chế độ Xem Năm (`Tháng | Năm` trong `.cal-center`, lưới 12 tháng đầy đủ các ngày, kéo/Shift+bấm chọn khoảng xuyên tháng), đặt deadline theo khoảng ngày (`startDate` tùy chọn, tạo từ Đếm khoảng dạng 1 việc kéo dài `startDate → date` hoặc mỗi ngày 1 việc `<= 60` ngày, hiển thị `Bắt đầu` / `Đang diễn ra · Ngày X/Y` / `Hạn chót`, tổng số/quá hạn đếm 1 lần theo `date`), trước/sau/hôm nay (header thống nhất trong `.cal-center`), đi tới ngày, đếm khoảng, dải mật độ 12 tháng (ẩn khi ở Xem Năm), tìm kiếm nhanh (`/`), deadline v2 (thêm/sửa/dời/xong/xóa, giờ 24h, Gấp, nhãn + quick chips, `Lên lại kế hoạch` từng việc & dời hàng loạt), `Danh sách việc` (`7 ngày tới` / `Chưa xong` / `Đã xong` + lọc nhãn; việc quá hạn chỉ ở `Quá hạn`), `<960px` bottom dock (`Lịch` / `Việc` / `Mới` / `Công cụ`) + Quick-Add bottom sheet, link `#plan=` chỉ xem, Xuất/Nhập JSON (v1+v2, Gộp/Thay thế, tombstone), xuất `.ics`, Sáng/Tối/Tự động, PWA offline, và kiến trúc mới Vite + Vanilla TypeScript + IndexedDB (migrate từ `localStorage`) + đồng bộ đa thiết bị qua Vercel Serverless (`api/`) + Turso (SQLite/libSQL), 1 người dùng không mật khẩu.
+- Không làm: view tuần, âm lịch, ngày lễ, màn hình đăng nhập/mật khẩu, nút "Lưu vào lịch của tôi" ở chế độ chỉ xem, giữ thư mục `preview/`. (trước: không làm backend/đồng bộ tự động, đổi 2026-11-27)
 - Để sau: kiểm tra trên điện thoại thật sau khi deploy HTTPS.
 
 ## Thiết kế (theme, màu, font, bố cục)
@@ -17,9 +17,9 @@ Cập nhật lần cuối: 2026-11-28
 - Tiếng Việt, tuần bắt đầu Chủ nhật.
 
 ## Stack & dữ liệu
-- HTML/CSS/JS thuần, không thư viện, không build: `index.html`, `styles.css`, `logic.js` (`window.DL` + `module.exports`), `app.js`, `manifest.webmanifest`, `sw.js` (`CACHE = "deadline-v30"`, network-first; tăng mỗi đợt), bộ icon, `vercel.json`, `.vercelignore`. Classic script defer.
-- `localStorage`: `calendar.deadlines.v2` (`{version:2, items, tombs}`, tối đa 2000 mục, tombstone 180 ngày), `calendar.tags.v1` (`{version:1, seeded:true, tags}`, tối đa 60 nhãn), `calendar.meta.v1`, `calendar.theme`, tự migrate `calendar.notes.v1`; mobile luôn mở ở tab `Lịch`.
-- Bản sao IndexedDB `lich-deadline` (store `kv`, ghi/khôi phục non-blocking timeout 2s; render đồng bộ từ `localStorage` trước).
+- Stack mục tiêu (đang lên kế hoạch 2026-11-27): `Vite` + Vanilla `TypeScript` + `vite-plugin-pwa` (Workbox tự sinh SW); giữ nguyên `styles.css` (Calm Workspace) và chuyển `logic.js` sang module TS giữ full bộ test. (trước: HTML/CSS/JS thuần, không thư viện, không build, đổi 2026-11-27)
+- Lưu trữ cục bộ (offline-first): `IndexedDB` (`lich-deadline`) làm kho chính + fallback/migrate 1 lần từ `localStorage` (`calendar.deadlines.v2`, `calendar.tags.v1`, `calendar.meta.v1`, `calendar.theme`, `calendar.notes.v1`); mobile luôn mở ở tab `Lịch`.
+- Đồng bộ từ xa: Vercel Serverless (`api/*.ts`) + Turso (`@libsql/client`, SQLite/libSQL), gộp LWW theo `updatedAt` + `tombs`; mở trực tiếp `/api/sync` không mật khẩu/đăng nhập (chỉ giới hạn kích thước & validate payload).
 - JSON xuất: `{version:2, exportedAt, items, tags?, tombs?}` (ẩn tags ở chỉ xem), tên `deadline-YYYY-MM-DD.json`. Nhập nhận v1/v2. Link chia sẻ `#plan=z/r...` chỉ xem. Xuất `.ics` (Asia/Ho_Chi_Minh).
 - SW chỉ đăng ký trên `https`/`localhost`/`127.0.0.1`.
 
@@ -53,3 +53,4 @@ Cập nhật lần cuối: 2026-11-28
 
 - 2026-11-28 – Đã hoàn thành Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`sw.js` `CACHE = "deadline-v30"`, 18/18 unit test, `impeccable detect --json` `[]`, headless Chromium kiểm tra `1440×900`, `1280×800`, `768×900`, `375×812`, `320×660` đều 0 lỗi và `overflowX: 0`).
 - 2026-11-27 – Chuẩn bị repo, commit tài liệu đánh giá/nghiên cứu (`34e1f2d`), push `origin/main` và deploy production lên Vercel (`https://duely-two.vercel.app`).
+- 2026-11-27 – Chốt hướng chuyển đổi kiến trúc + đồng bộ: Vite + Vanilla TypeScript + `vite-plugin-pwa`, IndexedDB làm kho chính trên trình duyệt (tự migrate từ `localStorage`), đồng bộ qua Vercel Serverless (`api/`) + Turso SQLite (`@libsql/client`), giữ `/api/sync` mở không mật khẩu/xác thực (chấp nhận rủi ro URL công khai, giới hạn dung lượng & sanitize payload).
