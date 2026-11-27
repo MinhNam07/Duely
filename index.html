@@ -92,6 +92,7 @@
             <button type="button" class="cbtn" id="mobBtnGoto">Đi tới</button>
           </div>
           <div class="mt-list">
+            <button type="button" class="mt-item" id="mobBtnTags">Quản lý nhãn</button>
             <button type="button" class="mt-item" id="mobBtnShare">Tạo link chia sẻ</button>
             <button type="button" class="mt-item" id="mobBtnExport">Xuất JSON</button>
             <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
@@ -225,6 +226,43 @@
     <button type="button" class="cbtn" id="clockClear">Xóa giờ</button>
     <button type="button" class="cbtn" id="clockCancel">Hủy</button>
     <button type="button" class="cbtn cbtn-pri" id="clockOk">Xong</button>
+  </div>
+</dialog>
+<dialog id="tagManagerDialog" class="tag-dlg" aria-labelledby="tagMgrTitle">
+  <div class="tm-head">
+    <h2 id="tagMgrTitle">Quản lý nhãn</h2>
+    <button type="button" class="tm-close" id="tagMgrClose" aria-label="Đóng hộp thoại"></button>
+  </div>
+  <form id="tagAddForm" class="tm-add" novalidate>
+    <div class="tm-add-top">
+      <div class="cf-fld tm-name-fld">
+        <label for="tagNewName">Tên nhãn mới</label>
+        <input type="text" id="tagNewName" maxlength="24" placeholder="vd: Khẩn cấp" autocomplete="off">
+      </div>
+      <div class="tm-preview-wrap">
+        <span class="tm-lbl">Xem trước</span>
+        <span class="dtag tm-preview" id="tagNewPreview">#nhãn-mới</span>
+      </div>
+    </div>
+    <div class="tm-color-block">
+      <span class="tm-lbl">Chọn màu</span>
+      <div class="tm-swatches" id="tagNewSwatches" role="group" aria-label="Bảng màu gợi ý"></div>
+      <div class="tm-color-row">
+        <input type="color" id="tagNewColor" value="#2383e2" aria-label="Chọn màu tự do">
+        <input type="text" id="tagNewHex" class="tm-hex" value="#2383e2" maxlength="7" placeholder="#RRGGBB" spellcheck="false" autocomplete="off" aria-label="Mã màu hex">
+        <button type="submit" class="cbtn cbtn-pri" id="tagNewSubmit">Thêm nhãn</button>
+      </div>
+    </div>
+    <p class="cf-err" id="tagAddErr" role="alert" hidden></p>
+  </form>
+  <div class="tm-list-head">
+    <span>Danh sách nhãn</span>
+    <span class="c-more" id="tagMgrCount"></span>
+  </div>
+  <ul class="tm-tags" id="tagMgrList"></ul>
+  <div class="tm-foot">
+    <button type="button" class="cbtn" id="tagResetDefault">Đặt lại nhãn mẫu</button>
+    <button type="button" class="cbtn cbtn-pri" id="tagMgrDone">Đóng</button>
   </div>
 </dialog>
 </body>

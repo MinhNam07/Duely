@@ -49,6 +49,7 @@
       sliders: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
       check: ["M20 6L9 17l-5-5"],
       clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
+      tag: ["M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z", "M7 7h.01"],
     };
     for (const d of paths[name] || []) {
       const p = document.createElementNS(ns, "path");
@@ -82,53 +83,120 @@
   const listIcon = size => pathIcon(["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"], size || 16);
   const eyeIcon = size => pathIcon(["M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"], size || 16);
 
-  // ---- Bảng màu phân loại theo nhãn ----
-  const PALETTE = {
-    cobalt:  { bg: "#EEF6FF", fg: "#1B5FAB", dot: "#2383E2", bd: "#CFE4FA" },
-    plum:    { bg: "#F5F0FD", fg: "#65379C", dot: "#8B5CF6", bd: "#E3D7FA" },
-    amber:   { bg: "#FDF5E9", fg: "#984F08", dot: "#D97706", bd: "#F6DFC0" },
-    emerald: { bg: "#ECF7F3", fg: "#0D6E60", dot: "#10B981", bd: "#CBECE1" },
-    rose:    { bg: "#FDF0F5", fg: "#A62B5C", dot: "#DB2777", bd: "#F6D2E0" },
-    indigo:  { bg: "#EFF2FE", fg: "#3B49B8", dot: "#4F46E5", bd: "#D5DCFB" },
-    stone:   { bg: "#F3F2EE", fg: "#4B4943", dot: "#7A7872", bd: "#E4E2DC" },
-  };
-  const HASH_ORDER = ["cobalt", "plum", "amber", "emerald", "rose", "indigo"];
-  const TAG_COLOR = {
-    "cong-viec": "cobalt",
-    "hop": "plum",
-    "tai-chinh": "amber",
-    "ca-nhan": "emerald",
-    "bao-cao": "rose",
-    "hoc-tap": "indigo",
-    "su-kien": "indigo",
-  };
-  const QUICK_TAGS = [
-    ["Công việc", "công-việc"],
-    ["Họp", "họp"],
-    ["Tài chính", "tài-chính"],
-    ["Báo cáo", "báo-cáo"],
-    ["Cá nhân", "cá-nhân"],
-    ["Học tập", "học-tập"],
+  // ---- Bảng màu Calm (9 màu) & tính màu tùy chỉnh WCAG AA ----
+  const CALM_SWATCHES = [
+    { id: "cobalt",  label: "Xanh dương", hex: "#2383e2", bg: "#EEF6FF", fg: "#1B5FAB", dot: "#2383E2", bd: "#CFE4FA" },
+    { id: "plum",    label: "Tím mận",    hex: "#8b5cf6", bg: "#F5F0FD", fg: "#65379C", dot: "#8B5CF6", bd: "#E3D7FA" },
+    { id: "amber",   label: "Hổ phách",   hex: "#d97706", bg: "#FDF5E9", fg: "#984F08", dot: "#D97706", bd: "#F6DFC0" },
+    { id: "emerald", label: "Ngọc lục",   hex: "#10b981", bg: "#ECF7F3", fg: "#0D6E60", dot: "#10B981", bd: "#CBECE1" },
+    { id: "rose",    label: "Hồng cánh",  hex: "#db2777", bg: "#FDF0F5", fg: "#A62B5C", dot: "#DB2777", bd: "#F6D2E0" },
+    { id: "indigo",  label: "Chàm",       hex: "#4f46e5", bg: "#EFF2FE", fg: "#3B49B8", dot: "#4F46E5", bd: "#D5DCFB" },
+    { id: "teal",    label: "Xanh mòng",  hex: "#0d9488", bg: "#EAF7F6", fg: "#0A665E", dot: "#0D9488", bd: "#C4EBE7" },
+    { id: "coral",   label: "San hô",     hex: "#e15b3e", bg: "#FDF1EE", fg: "#A83B23", dot: "#E15B3E", bd: "#F7D5CD" },
+    { id: "stone",   label: "Xám đá",     hex: "#7a7872", bg: "#F3F2EE", fg: "#4B4943", dot: "#7A7872", bd: "#E4E2DC" },
   ];
-
-  function tagKey(tag) {
-    return String(tag || "")
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-      .replace(/đ/g, "d").replace(/Đ/g, "d")
-      .toLowerCase().trim()
-      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const SWATCH_BY_HEX = new Map(CALM_SWATCHES.map(s => [s.hex, s]));
+  const DEFAULT_TAGS = [
+    { name: "Công việc", color: "#2383e2" },
+    { name: "Họp",       color: "#8b5cf6" },
+    { name: "Tài chính", color: "#d97706" },
+    { name: "Báo cáo",   color: "#db2777" },
+    { name: "Cá nhân",   color: "#10b981" },
+    { name: "Học tập",   color: "#4f46e5" },
+  ];
+  const HASH_ORDER = CALM_SWATCHES.slice(0, 8).map(s => s.hex);
+  const TAG_COLOR = {
+    "cong-viec": "#2383e2",
+    "hop": "#8b5cf6",
+    "tai-chinh": "#d97706",
+    "ca-nhan": "#10b981",
+    "bao-cao": "#db2777",
+    "hoc-tap": "#4f46e5",
+    "su-kien": "#4f46e5",
+  };
+  const COLOR_SPEC_CACHE = new Map();
+  const RGB_WHITE = [255, 255, 255];
+  const RGB_INK_DARK = [31, 30, 26];
+  const RGB_BORDER_DARK = [55, 53, 47];
+  const hexToRgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const rgbToHex = rgb => "#" + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const mixRgb = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function chanLum(c) {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   }
-  function typeColor(tag) {
-    if (!tag) return PALETTE.stone;
-    const k = tagKey(tag);
-    if (TAG_COLOR[k]) return PALETTE[TAG_COLOR[k]];
+  function relLum(rgb) {
+    return 0.2126 * chanLum(rgb[0]) + 0.7152 * chanLum(rgb[1]) + 0.0722 * chanLum(rgb[2]);
+  }
+  function contrastRatio(a, b) {
+    const l1 = relLum(a);
+    const l2 = relLum(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function colorSpecFromHex(hex) {
+    const norm = DL.normalizeHex(hex) || "#7a7872";
+    const preset = SWATCH_BY_HEX.get(norm);
+    if (preset) return { bg: preset.bg, fg: preset.fg, dot: preset.dot, bd: preset.bd };
+    const hit = COLOR_SPEC_CACHE.get(norm);
+    if (hit) return hit;
+
+    const base = hexToRgb(norm);
+    const bgRgb = mixRgb(RGB_WHITE, base, 0.10);
+    let bdRgb = mixRgb(RGB_WHITE, base, 0.24);
+    if (relLum(bdRgb) > 0.90) {
+      const bdStart = bdRgb;
+      for (let step = 1; step <= 20; step++) {
+        const cand = mixRgb(bdStart, RGB_BORDER_DARK, step * 0.04);
+        bdRgb = cand;
+        if (relLum(cand) <= 0.90) break;
+      }
+    }
+    let dotRgb = base;
+    if (contrastRatio(dotRgb, bgRgb) < 3.0 || contrastRatio(dotRgb, RGB_WHITE) < 2.5) {
+      dotRgb = RGB_INK_DARK;
+      for (let step = 1; step <= 25; step++) {
+        const cand = mixRgb(base, RGB_INK_DARK, step * 0.04);
+        if (contrastRatio(cand, bgRgb) >= 3.0 && contrastRatio(cand, RGB_WHITE) >= 2.5) {
+          dotRgb = cand;
+          break;
+        }
+      }
+    }
+    let fgRgb = base;
+    if (contrastRatio(fgRgb, bgRgb) < 4.5 || contrastRatio(fgRgb, RGB_WHITE) < 4.5) {
+      fgRgb = RGB_INK_DARK;
+      for (let step = 1; step <= 25; step++) {
+        const cand = mixRgb(base, RGB_INK_DARK, step * 0.04);
+        if (contrastRatio(cand, bgRgb) >= 4.5 && contrastRatio(cand, RGB_WHITE) >= 4.5) {
+          fgRgb = cand;
+          break;
+        }
+      }
+    }
+    const spec = { bg: rgbToHex(bgRgb), fg: rgbToHex(fgRgb), dot: rgbToHex(dotRgb), bd: rgbToHex(bdRgb) };
+    COLOR_SPEC_CACHE.set(norm, spec);
+    return spec;
+  }
+  function defaultHexForTag(tag) {
+    const k = DL.tagKey(tag);
+    if (!k) return "#7a7872";
+    if (TAG_COLOR[k]) return TAG_COLOR[k];
     let h = 0;
     for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
-    return PALETTE[HASH_ORDER[h % HASH_ORDER.length]];
+    return HASH_ORDER[h % HASH_ORDER.length];
+  }
+  let getCatalogTags = () => DEFAULT_TAGS;
+  function typeColor(tag) {
+    const k = DL.tagKey(tag);
+    if (!k) return colorSpecFromHex("#7a7872");
+    const entry = getCatalogTags().find(t => DL.tagKey(t.name) === k);
+    return colorSpecFromHex(entry ? entry.color : defaultHexForTag(tag));
+  }
+  function varsForSpec(c) {
+    return "--t-bg:" + c.bg + ";--t-fg:" + c.fg + ";--t-dot:" + c.dot + ";--t-bd:" + c.bd + ";";
   }
   function typeVars(tag) {
-    const c = typeColor(tag);
-    return "--t-bg:" + c.bg + ";--t-fg:" + c.fg + ";--t-dot:" + c.dot + ";--t-bd:" + c.bd + ";";
+    return varsForSpec(typeColor(tag));
   }
   function sentence(s) {
     const t = String(s || "").toLowerCase();
@@ -159,8 +227,8 @@
   const isMobile = () => mqCompact.matches;
 
   let mobTab = "cal";
-  const addDraft = { title: "", time: "", priority: "normal", tag: "" };
-  const resetAddDraft = () => Object.assign(addDraft, { title: "", time: "", priority: "normal", tag: "" });
+  const addDraft = { title: "", date: "", time: "", priority: "normal", tag: "" };
+  const resetAddDraft = () => Object.assign(addDraft, { title: "", date: "", time: "", priority: "normal", tag: "" });
   let editDraft = null;
   let isSearchOpen = false;
   let toastKey = "";
@@ -225,6 +293,8 @@
   $("mobBtnImport").prepend(svgIcon("upload", 16));
   $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
   $("qaTimeBtn").append(svgIcon("clock", 16));
+  $("mobBtnTags").prepend(svgIcon("tag", 16));
+  $("tagMgrClose").append(svgIcon("close", 16));
 
   const toolsPop = $("toolsPop");
   function closeTools(shouldFocus) {
@@ -250,6 +320,8 @@
     let readonly = false;
     let shared = [];
     let items = [];
+    let tags = [];
+    let tagsNeedSeedSave = false;
     let shareLink = "";
     let agendaFilter = "todo";
     let agendaTag = "";
@@ -316,6 +388,79 @@
         }
       }
       return { items: [], note: null };
+    }
+
+    function persistTags(list) {
+      try {
+        localStorage.setItem(DL.STORE_TAGS, JSON.stringify({ version: 1, tags: list }));
+        return true;
+      } catch {
+        say("Không lưu được danh sách nhãn vào trình duyệt.", true);
+        return false;
+      }
+    }
+    const saveTags = () => persistTags(tags);
+    const snapshotTags = () => tags.map(t => ({ ...t }));
+
+    function seedDefaultTags(loadedItems) {
+      const out = DEFAULT_TAGS.map(t => ({ ...t }));
+      const seen = new Set(out.map(t => DL.tagKey(t.name)));
+      for (const it of loadedItems || []) {
+        if (out.length >= DL.MAX_TAGS) break;
+        const clean = DL.normalizeTagName(it.tag);
+        const k = DL.tagKey(clean);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push({ name: clean, color: defaultHexForTag(clean) });
+      }
+      return out;
+    }
+
+    function loadTags(loadedItems) {
+      let raw = null;
+      try {
+        raw = localStorage.getItem(DL.STORE_TAGS);
+      } catch {
+        return { tags: seedDefaultTags(loadedItems), needsSave: false };
+      }
+      if (raw !== null) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.tags)) {
+            return { tags: DL.cleanTags(parsed.tags), needsSave: false };
+          }
+        } catch {
+          // fallback to seed below
+        }
+      }
+      return { tags: seedDefaultTags(loadedItems), needsSave: true };
+    }
+
+    function appendMissingItemTags(tagList, itemList) {
+      const out = tagList.map(t => ({ ...t }));
+      const seen = new Set(out.map(t => DL.tagKey(t.name)));
+      for (const it of itemList) {
+        if (out.length >= DL.MAX_TAGS) break;
+        const clean = DL.normalizeTagName(it.tag);
+        const k = DL.tagKey(clean);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        out.push({ name: clean, color: defaultHexForTag(clean) });
+      }
+      return out;
+    }
+
+    function registerTagFromDraft(rawTag) {
+      const clean = DL.normalizeTagName(rawTag);
+      const k = DL.tagKey(clean);
+      if (!k) return "";
+      const existing = tags.find(t => DL.tagKey(t.name) === k);
+      if (existing) return existing.name;
+      if (tags.length < DL.MAX_TAGS) {
+        tags.push({ name: clean, color: defaultHexForTag(clean) });
+        saveTags();
+      }
+      return clean;
     }
 
     function rebuildIndex() {
@@ -466,10 +611,12 @@
         say("Tối đa " + DL.MAX_ITEMS + " deadline. Hãy dọn việc đã xong.", true);
         return false;
       }
+      const resolvedTag = registerTagFromDraft(draft.tag);
       const it = DL.cleanItem({
         ...draft,
         title,
         date,
+        tag: resolvedTag,
         done: false,
         updatedAt: Date.now(),
       });
@@ -503,7 +650,7 @@
       if (readonly) return;
       const it = items.find(x => x.id === id);
       if (!it) return;
-      lastUndo = { itemsSnapshot: snapshotItems(), label: "xóa \"" + it.title + "\"" };
+      lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags(), label: "xóa \"" + it.title + "\"" };
       items = items.filter(x => x.id !== id);
       if (editingId === id) {
         editingId = null;
@@ -544,19 +691,133 @@
         return false;
       }
       const moved = draft.date !== it.date;
+      const resolvedTag = registerTagFromDraft(draft.tag);
       lastUndo = null;
       const saved = updateItem(id, {
         title,
         date: draft.date,
         time: draft.time || null,
         priority: draft.priority === "urgent" ? "urgent" : "normal",
-        tag: (draft.tag || "").trim(),
+        tag: resolvedTag,
       });
       editingId = null;
       editingWhere = null;
       if (saved) say(moved ? "Đã dời sang " + DL.fmtDM(draft.date) + "." : "Đã lưu thay đổi.");
       renderAll();
       return true;
+    }
+
+    function addTag(name, color) {
+      if (readonly) return { ok: false, err: "Đang ở chế độ chỉ xem." };
+      const cleanName = DL.normalizeTagName(name);
+      const k = DL.tagKey(cleanName);
+      if (!k) return { ok: false, err: "Nhập tên nhãn." };
+      if (tags.some(t => DL.tagKey(t.name) === k)) return { ok: false, err: "Nhãn này đã tồn tại." };
+      if (tags.length >= DL.MAX_TAGS) return { ok: false, err: "Tối đa " + DL.MAX_TAGS + " nhãn." };
+      const hex = DL.normalizeHex(color) || defaultHexForTag(cleanName);
+      tags.push({ name: cleanName, color: hex });
+      lastUndo = null;
+      if (saveTags()) say("Đã thêm nhãn #" + cleanName + ".");
+      renderAll();
+      return { ok: true };
+    }
+
+    function updateTag(oldName, newName, newColor) {
+      if (readonly) return { ok: false, err: "Đang ở chế độ chỉ xem." };
+      const oldKey = DL.tagKey(oldName);
+      if (!oldKey) return { ok: false, err: "Nhãn không hợp lệ." };
+      const idxTag = tags.findIndex(t => DL.tagKey(t.name) === oldKey);
+      if (idxTag < 0) return { ok: false, err: "Không tìm thấy nhãn." };
+      const cleanNew = DL.normalizeTagName(newName);
+      const newKey = DL.tagKey(cleanNew);
+      if (!newKey) return { ok: false, err: "Tên nhãn không được để trống." };
+      if (tags.some((t, i) => i !== idxTag && DL.tagKey(t.name) === newKey)) {
+        return { ok: false, err: "Đã có nhãn trùng tên này." };
+      }
+      const prevEntry = tags[idxTag];
+      const hex = DL.normalizeHex(newColor) || prevEntry.color;
+      if (cleanNew === prevEntry.name && hex === prevEntry.color) return { ok: true };
+
+      lastUndo = {
+        itemsSnapshot: snapshotItems(),
+        tagsSnapshot: snapshotTags(),
+        label: "sửa nhãn #" + prevEntry.name,
+      };
+      tags[idxTag] = { name: cleanNew, color: hex };
+      let itemsChanged = false;
+      const now = Date.now();
+      items = items.map(it => {
+        if (DL.tagKey(it.tag) === oldKey && it.tag !== cleanNew) {
+          itemsChanged = true;
+          return { ...it, tag: cleanNew, updatedAt: now };
+        }
+        return it;
+      });
+      if (DL.tagKey(agendaTag) === oldKey) agendaTag = cleanNew;
+      if (typeof hooks.onTagRenamed === "function") hooks.onTagRenamed(oldKey, cleanNew);
+      let ok = saveTags();
+      if (itemsChanged) ok = save() && ok;
+      if (ok) say("Đã cập nhật nhãn #" + cleanNew + ".", false, true);
+      renderAll();
+      return { ok: true };
+    }
+
+    function deleteTag(name) {
+      if (readonly) return;
+      const k = DL.tagKey(name);
+      if (!k) return;
+      const entry = tags.find(t => DL.tagKey(t.name) === k);
+      if (!entry) return;
+      let affected = 0;
+      for (const it of items) {
+        if (DL.tagKey(it.tag) === k) affected++;
+      }
+      lastUndo = {
+        itemsSnapshot: snapshotItems(),
+        tagsSnapshot: snapshotTags(),
+        label: "xóa nhãn #" + entry.name,
+      };
+      tags = tags.filter(t => DL.tagKey(t.name) !== k);
+      if (affected > 0) {
+        const now = Date.now();
+        items = items.map(it => DL.tagKey(it.tag) === k ? { ...it, tag: "", updatedAt: now } : it);
+      }
+      if (DL.tagKey(agendaTag) === k) agendaTag = "";
+      if (typeof hooks.onTagDeleted === "function") hooks.onTagDeleted(k);
+      let ok = saveTags();
+      if (affected > 0) ok = save() && ok;
+      if (ok) {
+        say(
+          "Đã xóa nhãn #" + entry.name + (affected ? " và gỡ khỏi " + affected + " deadline." : "."),
+          false,
+          true
+        );
+      }
+      renderAll();
+    }
+
+    function resetDefaultTags() {
+      if (readonly) return;
+      lastUndo = {
+        itemsSnapshot: snapshotItems(),
+        tagsSnapshot: snapshotTags(),
+        label: "đặt lại nhãn mẫu",
+      };
+      const next = DEFAULT_TAGS.map(t => ({ ...t }));
+      const seen = new Set(next.map(t => DL.tagKey(t.name)));
+      const oldByKey = new Map(tags.map(t => [DL.tagKey(t.name), t]));
+      for (const it of items) {
+        if (next.length >= DL.MAX_TAGS) break;
+        const clean = DL.normalizeTagName(it.tag);
+        const k = DL.tagKey(clean);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        const prev = oldByKey.get(k);
+        next.push({ name: prev ? prev.name : clean, color: prev ? prev.color : defaultHexForTag(clean) });
+      }
+      tags = next;
+      if (saveTags()) say("Đã đặt lại danh sách nhãn mẫu.", false, true);
+      renderAll();
     }
 
     function rescheduleItem(id, mode) {
@@ -569,6 +830,7 @@
         : DL.addDays(it.date < T ? T : it.date, 7);
       lastUndo = {
         itemsSnapshot: snapshotItems(),
+        tagsSnapshot: snapshotTags(),
         label: "dời \"" + it.title + "\"",
       };
       if (updateItem(id, { date: targetDate, done: false, doneAt: null })) {
@@ -588,6 +850,7 @@
       }
       lastUndo = {
         itemsSnapshot: snapshotItems(),
+        tagsSnapshot: snapshotTags(),
         label: "dời " + overdueItems.length + " việc quá hạn về hôm nay",
       };
       const ids = new Set(overdueItems.map(it => it.id));
@@ -604,17 +867,23 @@
     function undoLast() {
       if (readonly || !lastUndo) return;
       items = DL.cleanV2(lastUndo.itemsSnapshot).items;
+      let ok = save();
+      if (Array.isArray(lastUndo.tagsSnapshot)) {
+        tags = DL.cleanTags(lastUndo.tagsSnapshot);
+        ok = saveTags() && ok;
+      }
       const lbl = lastUndo.label;
       lastUndo = null;
-      if (save()) say("Đã hoàn tác " + lbl + ".");
+      if (ok) say("Đã hoàn tác " + lbl + ".");
       renderAll();
+      if (typeof hooks.onUndo === "function") hooks.onUndo();
     }
 
     function filteredAgenda(filterOverride) {
       const f = filterOverride || agendaFilter;
       const all = data();
-      const tags = DL.allTags(all);
-      if (agendaTag && !tags.includes(agendaTag)) agendaTag = "";
+      const usedTags = DL.allTags(all);
+      if (agendaTag && !usedTags.some(t => DL.tagKey(t) === DL.tagKey(agendaTag))) agendaTag = "";
       const list = DL.agendaList(all, f, T, NOW, agendaTag);
       const q = searchQuery.trim().toLowerCase();
       if (!q) return list;
@@ -628,10 +897,10 @@
 
     function exportJSON() {
       const list = data();
-      const blob = new Blob(
-        [JSON.stringify({ version: 2, exportedAt: Date.now(), items: list }, null, 2)],
-        { type: "application/json" }
-      );
+      const payload = readonly
+        ? { version: 2, exportedAt: Date.now(), items: list }
+        : { version: 2, exportedAt: Date.now(), items: list, tags: snapshotTags() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const a = el("a", {
         href: URL.createObjectURL(blob),
         download: "deadline-" + DL.getTodayKey() + ".json",
@@ -662,6 +931,7 @@
         currentCount: items.length,
         skipped: parsed.skipped,
         invalid: parsed.invalid,
+        tagCount: parsed.tags ? parsed.tags.length : 0,
       };
       if (typeof hooks.onOpenImport === "function") hooks.onOpenImport(info);
       return info;
@@ -671,12 +941,28 @@
       const r = pendingImport;
       pendingImport = null;
       if (!r || (mode !== "merge" && mode !== "replace")) return;
-      lastUndo = { itemsSnapshot: snapshotItems(), label: "nhập JSON" };
+      lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags(), label: "nhập JSON" };
       if (mode === "merge") {
         const m = DL.mergeItems(items, r.items);
         const cut = Math.max(0, m.items.length - DL.MAX_ITEMS);
         items = m.items.slice(0, DL.MAX_ITEMS);
-        if (save()) {
+        let nextTags = tags.map(t => ({ ...t }));
+        if (r.tags && r.tags.length) {
+          const idxByKey = new Map(nextTags.map((t, i) => [DL.tagKey(t.name), i]));
+          for (const t of r.tags) {
+            const k = DL.tagKey(t.name);
+            if (!k) continue;
+            if (idxByKey.has(k)) {
+              nextTags[idxByKey.get(k)].color = t.color;
+            } else if (nextTags.length < DL.MAX_TAGS) {
+              idxByKey.set(k, nextTags.length);
+              nextTags.push({ ...t });
+            }
+          }
+        }
+        tags = appendMissingItemTags(nextTags, items);
+        const ok = save() && saveTags();
+        if (ok) {
           say(
             "Đã gộp: " + m.added + " mới · " + m.updated + " cập nhật · " + m.same + " trùng/cũ hơn." +
               (cut ? " Bỏ qua " + cut + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : ""),
@@ -686,7 +972,9 @@
         }
       } else {
         items = r.items.slice();
-        if (save()) {
+        tags = r.tags !== null ? appendMissingItemTags(r.tags, items) : appendMissingItemTags(tags, items);
+        const ok = save() && saveTags();
+        if (ok) {
           say(
             "Đã thay thế toàn bộ bằng " + items.length + " deadline." +
               (r.skipped ? " Bỏ qua " + r.skipped + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : ""),
@@ -707,7 +995,7 @@
       pendingConfirm = {
         title: "Xóa " + doneList.length + " việc đã xong?",
         action: () => {
-          lastUndo = { itemsSnapshot: snapshotItems(), label: "dọn " + doneList.length + " việc đã xong" };
+          lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags(), label: "dọn " + doneList.length + " việc đã xong" };
           items = items.filter(it => !it.done);
           if (save()) say("Đã dọn " + doneList.length + " việc đã xong.", false, true);
           renderAll();
@@ -775,6 +1063,7 @@
         }
         readonly = false;
         shared = [];
+        if (tagsNeedSeedSave && saveTags()) tagsNeedSeedSave = false;
         if (typeof hooks.onBanner === "function") hooks.onBanner(null, false, false);
         renderAll();
         return;
@@ -966,22 +1255,34 @@
     window.addEventListener("focus", bgRefresh);
     window.addEventListener("hashchange", applyHash);
     window.addEventListener("storage", e => {
-      if (e.key !== DL.STORE_V2 && e.key !== null) return;
-      const loaded = loadItems();
-      items = loaded.items;
-      lastUndo = null;
-      if (editingId && !items.some(it => it.id === editingId)) {
-        editingId = null;
-        editingWhere = null;
-        editDraft = null;
+      if (e.key !== DL.STORE_V2 && e.key !== DL.STORE_TAGS && e.key !== null) return;
+      if (e.key === DL.STORE_V2 || e.key === null) {
+        const loaded = loadItems();
+        items = loaded.items;
+        if (editingId && !items.some(it => it.id === editingId)) {
+          editingId = null;
+          editingWhere = null;
+          editDraft = null;
+        }
       }
-      if (!readonly) bgRefresh();
+      if (e.key === DL.STORE_TAGS || e.key === null) {
+        tags = loadTags(items).tags;
+      }
+      lastUndo = null;
+      if (!readonly) {
+        bgRefresh();
+        if (typeof hooks.onTagsExternalChange === "function") hooks.onTagsExternalChange();
+      }
     });
 
     function init() {
       const boot = loadItems();
       items = boot.items;
+      const tagBoot = loadTags(items);
+      tags = tagBoot.tags;
+      tagsNeedSeedSave = tagBoot.needsSave;
       return applyHash().then(() => {
+        if (tagsNeedSeedSave && !readonly && saveTags()) tagsNeedSeedSave = false;
         if (boot.note) say(boot.note[0], boot.note[1]);
       });
     }
@@ -1021,6 +1322,11 @@
       prepareImport,
       applyImport,
       requestPurgeDone,
+      getTags: () => tags.map(t => ({ ...t })),
+      addTag,
+      updateTag,
+      deleteTag,
+      resetDefaultTags,
       runConfirm,
       generateShareLink,
       toggleReadonlyPreview,
@@ -1077,7 +1383,9 @@
       );
     },
     onOpenImport(info) {
-      $("importStats").textContent = "File có " + info.total + " mục: " + info.added + " mới · " + info.updated + " cập nhật · " + info.same + " trùng/cũ hơn.";
+      $("importStats").textContent =
+        "File có " + info.total + " mục: " + info.added + " mới · " + info.updated + " cập nhật · " + info.same + " trùng/cũ hơn." +
+        (info.tagCount ? " Kèm " + info.tagCount + " nhãn." : "");
       $("importWarn").textContent = "Thay thế sẽ xóa " + info.currentCount + " deadline hiện có trên máy này.";
       const skip = $("importSkip");
       skip.hidden = !info.skipped && !info.invalid;
@@ -1108,7 +1416,45 @@
       $("appRoot").dataset.range = r || s.rangeMode ? "1" : "0";
       renderRangeModule();
     },
+    onTagRenamed(oldKey, newName) {
+      if (DL.tagKey(addDraft.tag) === oldKey) {
+        addDraft.tag = newName;
+        if (qaTag) qaTag.value = newName;
+      }
+      if (editDraft && DL.tagKey(editDraft.tag) === oldKey) {
+        editDraft.tag = newName;
+      }
+    },
+    onTagDeleted(key) {
+      if (DL.tagKey(addDraft.tag) === key) {
+        addDraft.tag = "";
+        if (qaTag) qaTag.value = "";
+      }
+      if (editDraft && DL.tagKey(editDraft.tag) === key) {
+        editDraft.tag = "";
+      }
+    },
+    onUndo() {
+      renderQaChips();
+      if (tagMgrDlg && tagMgrDlg.open) renderTagManager();
+    },
+    onTagsExternalChange() {
+      renderQaChips();
+      if (tagMgrDlg && tagMgrDlg.open) renderTagManager();
+    },
   });
+  getCatalogTags = () => ctrl.getTags();
+
+  function dedupeTagsByKey(rawList) {
+    const byKey = new Map();
+    const cat = new Map(ctrl.getTags().map(t => [DL.tagKey(t.name), t.name]));
+    for (const raw of rawList) {
+      const k = DL.tagKey(raw);
+      if (!k || byKey.has(k)) continue;
+      byKey.set(k, cat.get(k) || DL.normalizeTagName(raw));
+    }
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b, "vi"));
+  }
 
   function renderCmdBar() {
     const s = ctrl.getState();
@@ -1143,7 +1489,8 @@
     $("btnImport").hidden = s.readonly;
     $("btnReadonly").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
     $("clearSearch").hidden = !s.searchQuery;
-    $("tagList").replaceChildren(...DL.allTags(s.data).map(t => el("option", { value: t })));
+    const datalistTags = dedupeTagsByKey(ctrl.getTags().map(t => t.name).concat(DL.allTags(s.data)));
+    $("tagList").replaceChildren(...datalistTags.map(t => el("option", { value: t })));
 
     const root = $("appRoot");
     root.dataset.mob = mobTab;
@@ -1166,31 +1513,50 @@
     const mobGoto = $("mobGoto");
     if (document.activeElement !== mobGoto) mobGoto.value = s.sel;
     $("mobBtnImport").hidden = s.readonly;
+    $("mobBtnTags").hidden = s.readonly;
     $("mobReadonlyLbl").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
     $("mobBtnReadonly").setAttribute("aria-pressed", s.readonly ? "true" : "false");
   }
 
-  function tagChips(draft, input) {
+  function syncChipGroup(wrap, draft) {
+    const cur = DL.tagKey(draft.tag);
+    for (const b of wrap.children) {
+      if (!b.dataset.k) continue;
+      b.setAttribute("aria-pressed", cur && b.dataset.k === cur ? "true" : "false");
+    }
+  }
+
+  function tagChips(draft, input, opts) {
     const wrap = el("div", { class: "tchips", role: "group", "aria-label": "Chọn nhanh loại" });
-    const sync = () => {
-      const cur = tagKey(draft.tag);
-      for (const b of wrap.children) b.setAttribute("aria-pressed", cur && b.dataset.k === cur ? "true" : "false");
-    };
-    for (const [label, tag] of QUICK_TAGS) {
+    const sync = () => syncChipGroup(wrap, draft);
+    const catalog = ctrl.getTags();
+    for (const t of catalog) {
+      const k = DL.tagKey(t.name);
       wrap.append(el("button", {
         type: "button",
         class: "tchip",
-        "data-k": tagKey(tag),
-        style: typeVars(tag),
+        "data-k": k,
+        style: typeVars(t.name),
         "aria-pressed": "false",
         onclick: () => {
-          draft.tag = tagKey(draft.tag) === tagKey(tag) ? "" : tag;
+          draft.tag = DL.tagKey(draft.tag) === k ? "" : t.name;
           input.value = draft.tag;
           sync();
         },
-      }, el("span", { class: "lg-dot" }), label));
+      }, el("span", { class: "lg-dot" }), t.name));
     }
-    input.addEventListener("input", sync);
+    if (!ctrl.getState().readonly) {
+      wrap.append(el("button", {
+        type: "button",
+        class: "tchip tchip-manage",
+        onclick: e => openTagManager(e.currentTarget, { reopenQuickAdd: !!(opts && opts.fromQuickAdd) }),
+      }, "+ Quản lý"));
+    }
+    input._tagChipSync = sync;
+    if (!input._tagChipBound) {
+      input.addEventListener("input", () => { if (input._tagChipSync) input._tagChipSync(); });
+      input._tagChipBound = true;
+    }
     sync();
     return wrap;
   }
@@ -1449,7 +1815,7 @@
     }
 
     const agMod = $("agendaModule");
-    const tags = DL.allTags(s.data);
+    const tags = dedupeTagsByKey(DL.allTags(s.data));
     const FILTERS = [
       ["todo", "Cần làm"],
       ["overdue", "Quá hạn"],
@@ -1482,7 +1848,7 @@
                 onchange: e => ctrl.setAgendaTag(e.target.value),
               },
                 el("option", { value: "", text: "Tất cả nhãn", selected: !s.agendaTag }),
-                tags.map(t => el("option", { value: t, text: "#" + t, selected: t === s.agendaTag }))
+                tags.map(t => el("option", { value: t, text: "#" + t, selected: DL.tagKey(t) === DL.tagKey(s.agendaTag) }))
               ) : el("span"),
               s.agendaFilter === "done" && !s.readonly && agList.length
                 ? el("button", { type: "button", class: "micro del", text: "Dọn đã xong", onclick: () => ctrl.requestPurgeDone() })
@@ -1609,15 +1975,15 @@
       );
     }
 
-    const tags = DL.allTags(s.data);
+    const tags = dedupeTagsByKey(DL.allTags(s.data));
     const legendBtns = tags.map(t => el("button", {
       type: "button",
       class: "lg-btn",
       style: typeVars(t),
-      "aria-pressed": s.agendaTag === t ? "true" : "false",
+      "aria-pressed": DL.tagKey(s.agendaTag) === DL.tagKey(t) ? "true" : "false",
       title: "Lọc Agenda theo #" + t,
       onclick: () => {
-        const next = s.agendaTag === t ? "" : t;
+        const next = DL.tagKey(s.agendaTag) === DL.tagKey(t) ? "" : t;
         if (next && isMobile()) mobTab = "agenda";
         ctrl.setAgendaTag(next);
       },
@@ -1632,7 +1998,14 @@
         text: "Đếm khoảng",
         onclick: () => ctrl.toggleRangeMode(),
       }),
-      r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctrl.clearRange() }) : null
+      r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctrl.clearRange() }) : null,
+      !s.readonly ? el("button", {
+        type: "button",
+        class: "cbtn sm",
+        id: "btnManageTags",
+        text: "Quản lý nhãn",
+        onclick: e => openTagManager(e.currentTarget),
+      }) : null
     );
 
     let mobHint;
@@ -1909,24 +2282,33 @@
       () => { qaErr.hidden = true; }
     );
   });
+  $("qaDate").addEventListener("change", e => { addDraft.date = e.target.value; });
   $("qaPriority").addEventListener("change", e => { addDraft.priority = e.target.value; });
   qaTag.addEventListener("input", e => { addDraft.tag = e.target.value; });
-  $("qaChips").append(tagChips(addDraft, qaTag));
 
-  function openQuickAdd() {
+  function renderQaChips() {
+    $("qaChips").replaceChildren(tagChips(addDraft, qaTag, { fromQuickAdd: true }));
+  }
+  renderQaChips();
+
+  let suppressQaRestoreFocus = false;
+  function openQuickAdd(reopening = false) {
     const s = ctrl.getState();
     if (s.readonly || qaDlg.open) return;
-    captureFocus();
+    if (!reopening) captureFocus();
     $("qaTitle").value = addDraft.title;
-    $("qaDate").value = s.sel || s.T;
+    const dateVal = reopening && addDraft.date ? addDraft.date : (s.sel || s.T);
+    $("qaDate").value = dateVal;
+    addDraft.date = dateVal;
     $("qaTime").value = addDraft.time;
     setTimeInvalid($("qaTime"), false);
     $("qaPriority").value = addDraft.priority === "urgent" ? "urgent" : "normal";
     qaTag.value = addDraft.tag;
-    qaTag.dispatchEvent(new Event("input"));
+    renderQaChips();
     qaErr.hidden = true;
     qaDlg.showModal();
-    $("qaTitle").focus();
+    if (reopening) qaTag.focus();
+    else $("qaTitle").focus();
   }
 
   $("qaForm").addEventListener("submit", e => {
@@ -1964,7 +2346,424 @@
     const b = qaDlg.getBoundingClientRect();
     if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) qaDlg.close();
   });
-  qaDlg.addEventListener("close", restoreDialogFocus);
+  qaDlg.addEventListener("close", () => {
+    if (suppressQaRestoreFocus) {
+      suppressQaRestoreFocus = false;
+      return;
+    }
+    restoreDialogFocus();
+  });
+
+  // ---- Modal Quản lý nhãn ----
+  const tagMgrDlg = $("tagManagerDialog");
+  const tagNewName = $("tagNewName");
+  const tagNewColor = $("tagNewColor");
+  const tagNewHex = $("tagNewHex");
+  const tagNewSwatches = $("tagNewSwatches");
+  const tagNewPreview = $("tagNewPreview");
+  const tagAddErr = $("tagAddErr");
+  const tagMgrList = $("tagMgrList");
+  const tagMgrCount = $("tagMgrCount");
+
+  let tagMgrEditKey = null;
+  let tagMgrEditDraft = null;
+  let tagMgrConfirmDelKey = null;
+  let tagMgrReturnEl = null;
+  let tagMgrReturnSelector = null;
+  let tagMgrReopenQuickAdd = false;
+  const tagAddState = { name: "", color: CALM_SWATCHES[0].hex, hexText: CALM_SWATCHES[0].hex };
+
+  function buildSwatchGroup(selectedHex, onPick) {
+    const norm = DL.normalizeHex(selectedHex);
+    return CALM_SWATCHES.map(sw => el("button", {
+      type: "button",
+      class: "tm-swatch",
+      style: "--sw:" + sw.dot + ";--sw-bd:" + sw.bd,
+      "aria-label": sw.label + " (" + sw.hex + ")",
+      title: sw.label,
+      "aria-pressed": norm === sw.hex ? "true" : "false",
+      onclick: () => onPick(sw.hex),
+    }));
+  }
+
+  function syncAddPreview() {
+    const clean = DL.normalizeTagName(tagAddState.name);
+    tagNewPreview.textContent = "#" + (clean || "nhãn-mới");
+    tagNewPreview.setAttribute("style", varsForSpec(colorSpecFromHex(tagAddState.color)));
+  }
+
+  function syncAddControls() {
+    tagNewName.value = tagAddState.name;
+    tagNewColor.value = tagAddState.color;
+    tagNewHex.value = tagAddState.hexText;
+    tagNewHex.classList.remove("is-invalid");
+    tagNewSwatches.replaceChildren(...buildSwatchGroup(tagAddState.color, hex => {
+      tagAddState.color = hex;
+      tagAddState.hexText = hex;
+      tagNewColor.value = hex;
+      tagNewHex.value = hex;
+      tagNewHex.classList.remove("is-invalid");
+      tagAddErr.hidden = true;
+      syncAddSwatchesPressed();
+      syncAddPreview();
+    }));
+    syncAddPreview();
+  }
+
+  function syncAddSwatchesPressed() {
+    const norm = DL.normalizeHex(tagAddState.color);
+    let i = 0;
+    for (const btn of tagNewSwatches.children) {
+      const sw = CALM_SWATCHES[i++];
+      if (sw) btn.setAttribute("aria-pressed", norm === sw.hex ? "true" : "false");
+    }
+  }
+
+  function countTagUsage(dataList) {
+    const map = new Map();
+    for (const it of dataList) {
+      const k = DL.tagKey(it.tag);
+      if (!k) continue;
+      map.set(k, (map.get(k) || 0) + 1);
+    }
+    return map;
+  }
+
+  function renderTagManager() {
+    const s = ctrl.getState();
+    const catalog = ctrl.getTags();
+    const usage = countTagUsage(s.data);
+    tagMgrCount.textContent = catalog.length + "/" + DL.MAX_TAGS + " nhãn";
+    syncAddPreview();
+
+    if (tagMgrEditKey && !catalog.some(t => DL.tagKey(t.name) === tagMgrEditKey)) {
+      tagMgrEditKey = null;
+      tagMgrEditDraft = null;
+    }
+    if (tagMgrConfirmDelKey && !catalog.some(t => DL.tagKey(t.name) === tagMgrConfirmDelKey)) {
+      tagMgrConfirmDelKey = null;
+    }
+
+    if (!catalog.length) {
+      tagMgrList.replaceChildren(
+        el("li", { class: "empty-box", text: "Chưa có nhãn nào. Thêm nhãn mới ở trên hoặc bấm \"Đặt lại nhãn mẫu\"." })
+      );
+      return;
+    }
+
+    const rows = catalog.map(entry => {
+      const k = DL.tagKey(entry.name);
+      const cnt = usage.get(k) || 0;
+
+      if (tagMgrEditKey === k && tagMgrEditDraft) {
+        const draft = tagMgrEditDraft;
+        const errP = el("p", { class: "cf-err", role: "alert", hidden: !draft.err, text: draft.err || "" });
+        const previewPill = el("span", {
+          class: "dtag",
+          style: varsForSpec(colorSpecFromHex(draft.color)),
+          text: "#" + (DL.normalizeTagName(draft.name) || entry.name),
+        });
+        const nameInp = el("input", {
+          type: "text",
+          maxlength: String(DL.TAG_MAX),
+          value: draft.name,
+          "aria-label": "Tên nhãn",
+          oninput: e => {
+            draft.name = e.target.value;
+            draft.err = "";
+            errP.hidden = true;
+            previewPill.textContent = "#" + (DL.normalizeTagName(draft.name) || entry.name);
+          },
+        });
+        const hexInp = el("input", {
+          type: "text",
+          class: "tm-hex",
+          maxlength: "7",
+          value: draft.hexText,
+          spellcheck: "false",
+          autocomplete: "off",
+          "aria-label": "Mã màu hex",
+        });
+        const colorInp = el("input", {
+          type: "color",
+          value: draft.color,
+          "aria-label": "Chọn màu tự do",
+        });
+        const swatchRow = el("div", { class: "tm-swatches", role: "group", "aria-label": "Màu gợi ý" });
+        const syncRowColor = (nextHex, updateHexInp) => {
+          draft.color = nextHex;
+          colorInp.value = nextHex;
+          if (updateHexInp) {
+            draft.hexText = nextHex;
+            hexInp.value = nextHex;
+          }
+          hexInp.classList.remove("is-invalid");
+          draft.err = "";
+          errP.hidden = true;
+          previewPill.setAttribute("style", varsForSpec(colorSpecFromHex(nextHex)));
+          let i = 0;
+          for (const b of swatchRow.children) {
+            const sw = CALM_SWATCHES[i++];
+            if (sw) b.setAttribute("aria-pressed", nextHex === sw.hex ? "true" : "false");
+          }
+        };
+        swatchRow.append(...buildSwatchGroup(draft.color, hex => syncRowColor(hex, true)));
+        colorInp.addEventListener("input", e => syncRowColor(e.target.value, true));
+        hexInp.addEventListener("input", e => {
+          draft.hexText = e.target.value;
+          const norm = DL.normalizeHex(e.target.value);
+          if (norm) {
+            syncRowColor(norm, false);
+          } else {
+            hexInp.classList.add("is-invalid");
+          }
+        });
+
+        const submitEdit = e => {
+          e.preventDefault();
+          const hexCheck = DL.normalizeHex(draft.hexText);
+          if (!hexCheck) {
+            draft.err = "Mã màu hex không hợp lệ (dùng #RRGGBB).";
+            errP.textContent = draft.err;
+            errP.hidden = false;
+            hexInp.classList.add("is-invalid");
+            hexInp.focus();
+            return;
+          }
+          const res = ctrl.updateTag(entry.name, draft.name, hexCheck);
+          if (!res.ok) {
+            draft.err = res.err;
+            errP.textContent = res.err;
+            errP.hidden = false;
+            nameInp.focus();
+            return;
+          }
+          tagMgrEditKey = null;
+          tagMgrEditDraft = null;
+          renderTagManager();
+        };
+
+        return el("li", { class: "tm-item is-editing" },
+          el("form", { class: "tm-edit-form", novalidate: true, onsubmit: submitEdit },
+            el("div", { class: "tm-edit-top" }, nameInp, previewPill),
+            swatchRow,
+            el("div", { class: "tm-color-row" },
+              colorInp,
+              hexInp,
+              el("div", { class: "tm-edit-btns" },
+                el("button", { type: "submit", class: "cbtn cbtn-pri sm", text: "Lưu" }),
+                el("button", {
+                  type: "button",
+                  class: "cbtn sm",
+                  text: "Hủy",
+                  onclick: () => { tagMgrEditKey = null; tagMgrEditDraft = null; renderTagManager(); },
+                })
+              )
+            ),
+            errP
+          )
+        );
+      }
+
+      if (tagMgrConfirmDelKey === k) {
+        return el("li", { class: "tm-item is-confirm" },
+          el("div", { class: "tm-confirm-row" },
+            el("span", { class: "tm-confirm-msg" },
+              "Xóa ",
+              el("strong", { text: "#" + entry.name }),
+              " và gỡ khỏi ",
+              el("strong", { text: String(cnt) }),
+              " deadline?"
+            ),
+            el("div", { class: "tm-row-acts" },
+              el("button", {
+                type: "button",
+                class: "micro del",
+                text: "Xóa nhãn",
+                onclick: () => {
+                  tagMgrConfirmDelKey = null;
+                  ctrl.deleteTag(entry.name);
+                  renderTagManager();
+                },
+              }),
+              el("button", {
+                type: "button",
+                class: "micro",
+                text: "Hủy",
+                onclick: () => { tagMgrConfirmDelKey = null; renderTagManager(); },
+              })
+            )
+          )
+        );
+      }
+
+      return el("li", { class: "tm-item" },
+        el("div", { class: "tm-row-main" },
+          el("span", { class: "dtag", style: typeVars(entry.name), text: "#" + entry.name }),
+          el("span", { class: "tm-cnt", text: cnt + " việc" })
+        ),
+        el("div", { class: "tm-row-acts" },
+          el("button", {
+            type: "button",
+            class: "micro",
+            text: "Sửa",
+            onclick: () => {
+              tagMgrConfirmDelKey = null;
+              tagMgrEditKey = k;
+              tagMgrEditDraft = { name: entry.name, color: entry.color, hexText: entry.color, err: "" };
+              renderTagManager();
+              const editInp = tagMgrList.querySelector(".tm-edit-top input");
+              if (editInp) { editInp.focus(); editInp.select(); }
+            },
+          }),
+          el("button", {
+            type: "button",
+            class: "micro del",
+            text: "Xóa",
+            onclick: () => {
+              if (cnt === 0) {
+                ctrl.deleteTag(entry.name);
+                renderTagManager();
+              } else {
+                tagMgrEditKey = null;
+                tagMgrEditDraft = null;
+                tagMgrConfirmDelKey = k;
+                renderTagManager();
+              }
+            },
+          })
+        )
+      );
+    });
+
+    tagMgrList.replaceChildren(...rows);
+  }
+
+  function openTagManager(triggerEl, opts) {
+    if (ctrl.getState().readonly) return;
+    tagMgrReopenQuickAdd = !!(opts && opts.reopenQuickAdd);
+    if (tagMgrReopenQuickAdd && qaDlg.open) {
+      addDraft.title = $("qaTitle").value;
+      addDraft.date = $("qaDate").value;
+      addDraft.time = $("qaTime").value;
+      addDraft.priority = $("qaPriority").value;
+      addDraft.tag = qaTag.value;
+      suppressQaRestoreFocus = true;
+      qaDlg.close();
+      tagMgrReturnEl = null;
+      tagMgrReturnSelector = null;
+    } else {
+      tagMgrReturnEl = triggerEl instanceof HTMLElement
+        ? triggerEl
+        : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      tagMgrReturnSelector = tagMgrReturnEl && tagMgrReturnEl.id ? "#" + tagMgrReturnEl.id : null;
+    }
+    tagMgrEditKey = null;
+    tagMgrEditDraft = null;
+    tagMgrConfirmDelKey = null;
+    tagAddState.name = "";
+    tagAddState.color = CALM_SWATCHES[0].hex;
+    tagAddState.hexText = CALM_SWATCHES[0].hex;
+    tagAddErr.hidden = true;
+    syncAddControls();
+    renderTagManager();
+    tagMgrDlg.showModal();
+    tagNewName.focus();
+  }
+
+  tagNewName.addEventListener("input", e => {
+    tagAddState.name = e.target.value;
+    tagAddErr.hidden = true;
+    syncAddPreview();
+  });
+  tagNewColor.addEventListener("input", e => {
+    tagAddState.color = e.target.value;
+    tagAddState.hexText = e.target.value;
+    tagNewHex.value = e.target.value;
+    tagNewHex.classList.remove("is-invalid");
+    tagAddErr.hidden = true;
+    syncAddSwatchesPressed();
+    syncAddPreview();
+  });
+  tagNewHex.addEventListener("input", e => {
+    tagAddState.hexText = e.target.value;
+    const norm = DL.normalizeHex(e.target.value);
+    if (norm) {
+      tagAddState.color = norm;
+      tagNewColor.value = norm;
+      tagNewHex.classList.remove("is-invalid");
+      tagAddErr.hidden = true;
+      syncAddSwatchesPressed();
+      syncAddPreview();
+    } else {
+      tagNewHex.classList.add("is-invalid");
+    }
+  });
+  $("tagAddForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const hex = DL.normalizeHex(tagAddState.hexText);
+    if (!hex) {
+      tagAddErr.textContent = "Mã màu hex không hợp lệ (dùng #RRGGBB).";
+      tagAddErr.hidden = false;
+      tagNewHex.classList.add("is-invalid");
+      tagNewHex.focus();
+      return;
+    }
+    const res = ctrl.addTag(tagNewName.value, hex);
+    if (!res.ok) {
+      tagAddErr.textContent = res.err;
+      tagAddErr.hidden = false;
+      tagNewName.focus();
+      return;
+    }
+    tagAddState.name = "";
+    tagAddErr.hidden = true;
+    syncAddControls();
+    renderTagManager();
+    tagNewName.focus();
+  });
+  $("tagResetDefault").addEventListener("click", () => {
+    tagMgrEditKey = null;
+    tagMgrEditDraft = null;
+    tagMgrConfirmDelKey = null;
+    ctrl.resetDefaultTags();
+    renderTagManager();
+  });
+  $("tagMgrClose").addEventListener("click", () => tagMgrDlg.close());
+  $("tagMgrDone").addEventListener("click", () => tagMgrDlg.close());
+  tagMgrDlg.addEventListener("click", e => {
+    if (e.target !== tagMgrDlg) return;
+    const b = tagMgrDlg.getBoundingClientRect();
+    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) tagMgrDlg.close();
+  });
+  tagMgrDlg.addEventListener("close", () => {
+    tagMgrEditKey = null;
+    tagMgrEditDraft = null;
+    tagMgrConfirmDelKey = null;
+    if (tagMgrReopenQuickAdd) {
+      tagMgrReopenQuickAdd = false;
+      tagMgrReturnEl = null;
+      tagMgrReturnSelector = null;
+      openQuickAdd(true);
+      return;
+    }
+    const elTarget = tagMgrReturnEl;
+    const selFallback = tagMgrReturnSelector;
+    tagMgrReturnEl = null;
+    tagMgrReturnSelector = null;
+    if (elTarget && elTarget.isConnected && elTarget.getClientRects().length > 0) {
+      elTarget.focus();
+      return;
+    }
+    for (const sel of [selFallback, "#btnManageTags", "#mobBtnTags", "#btnNew", "#dockTools"]) {
+      if (!sel) continue;
+      const node = document.querySelector(sel);
+      if (node && node.getClientRects().length > 0) {
+        node.focus();
+        return;
+      }
+    }
+  });
 
   // ---- Bộ chọn giờ đồng hồ 24h ----
   const clockDlg = $("clockDialog");
@@ -2331,6 +3130,7 @@
     renderInspector();
     renderRangeModule();
     renderMonthsStrip();
+    renderQaChips();
   }
 
   // ---- Sự kiện điều khiển ----
@@ -2405,6 +3205,7 @@
   });
   $("mobBtnExport").addEventListener("click", () => ctrl.exportJSON());
   $("mobBtnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
+  $("mobBtnTags").addEventListener("click", () => openTagManager($("mobBtnTags")));
   $("mobBtnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
 
   $("importFile").addEventListener("change", async e => {

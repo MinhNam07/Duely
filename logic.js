@@ -5,9 +5,11 @@
   const WD = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
   const WD_SHORT = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
   const STORE_V2 = "calendar.deadlines.v2";
+  const STORE_TAGS = "calendar.tags.v1";
   const LEGACY_V1 = "calendar.notes.v1";
   const SOON_DAYS = 7;
   const MAX_ITEMS = 2000;
+  const MAX_TAGS = 60;
   const TITLE_MAX = 500;
   const TAG_MAX = 24;
   const ID_MAX = 64;
@@ -45,6 +47,29 @@
   const validId = v => typeof v === "string" && v.length > 0 && v.length <= ID_MAX;
   const epoch = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 
+  function normalizeTagName(s) {
+    return String(s || "").trim().replace(/\s+/g, " ").replace(/^#+/, "").slice(0, TAG_MAX).trim();
+  }
+  function tagKey(s) {
+    const norm = normalizeTagName(s);
+    if (!norm) return "";
+    const slug = norm
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    return slug || ("raw:" + norm.toLowerCase());
+  }
+  function normalizeHex(c) {
+    if (typeof c !== "string") return null;
+    const m = c.trim().match(/^#?([0-9a-fA-F]{6})$/);
+    return m ? "#" + m[1].toLowerCase() : null;
+  }
+  const validHex = c => normalizeHex(c) !== null;
+
   function cleanItem(raw, now = Date.now()) {
     if (!raw || typeof raw !== "object") return null;
     const title = typeof raw.title === "string" ? raw.title.trim().slice(0, TITLE_MAX) : "";
@@ -57,7 +82,7 @@
       date: raw.date,
       time: typeof raw.time === "string" && TIME_RE.test(raw.time) ? raw.time : null,
       priority: raw.priority === "urgent" ? "urgent" : "normal",
-      tag: typeof raw.tag === "string" ? raw.tag.trim().slice(0, TAG_MAX).trim() : "",
+      tag: typeof raw.tag === "string" ? normalizeTagName(raw.tag) : "",
       done,
       doneAt: done ? (epoch(raw.doneAt) ?? updatedAt) : null,
       updatedAt,
@@ -81,6 +106,22 @@
     return { items, skipped, invalid };
   }
 
+  function cleanTags(src) {
+    const list = Array.isArray(src) ? src : src && Array.isArray(src.tags) ? src.tags : null;
+    if (!list) return [];
+    const out = [], seen = new Set();
+    for (const raw of list) {
+      if (!raw || typeof raw !== "object") continue;
+      const name = typeof raw.name === "string" ? normalizeTagName(raw.name) : "";
+      const k = tagKey(name);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ name, color: normalizeHex(raw.color) || "#7a7872" });
+      if (out.length >= MAX_TAGS) break;
+    }
+    return out;
+  }
+
   // Nhận { "YYYY-MM-DD": string[] } hoặc { version: 1, notes }.
   function migrateV1(src, now = Date.now()) {
     let notes = src;
@@ -102,6 +143,7 @@
     if (!obj || typeof obj !== "object") throw new Error("format");
     const r = obj.version === 2 || Array.isArray(obj.items) || Array.isArray(obj) ? cleanV2(obj, now) : migrateV1(obj, now);
     if (!r.items.length) throw new Error("empty");
+    r.tags = Array.isArray(obj.tags) ? cleanTags(obj.tags) : null;
     return r;
   }
 
@@ -160,7 +202,8 @@
     else if (filter === "open") list = items.filter(it => !it.done);
     else if (filter === "done") list = items.filter(it => it.done);
     else list = items.filter(it => isTodo(it, today));
-    if (tag) list = list.filter(it => it.tag === tag);
+    const tk = tagKey(tag);
+    if (tk) list = list.filter(it => tagKey(it.tag) === tk);
     return filter === "done" ? sortDone(list) : sortAgenda(list);
   }
   function summary(items, today, nowHHMM) {
@@ -236,9 +279,9 @@
   }
 
   const DL = {
-    WD, WD_SHORT, STORE_V2, LEGACY_V1, SOON_DAYS, MAX_ITEMS, TITLE_MAX, TAG_MAX, TIME_RE,
+    WD, WD_SHORT, STORE_V2, STORE_TAGS, LEGACY_V1, SOON_DAYS, MAX_ITEMS, MAX_TAGS, TITLE_MAX, TAG_MAX, TIME_RE,
     pad, key, parse, validKey, diff, addDays, fmt, fmtDM, longFmt, shortDow, isoWeek, dayOfYear, getTodayKey, getNowHHMM,
-    genId, cleanItem, cleanV2, migrateV1, parseImport,
+    genId, normalizeTagName, tagKey, normalizeHex, validHex, cleanItem, cleanV2, cleanTags, migrateV1, parseImport,
     isOverdue, badge, dayInfo, barSpec,
     sortDay, sortAgenda, sortDone, agendaList, summary, allTags,
     dupKey, mergeItems, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,

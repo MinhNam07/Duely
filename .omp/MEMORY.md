@@ -16,9 +16,9 @@ Cập nhật lần cuối: 2026-11-27
 - Bố cục desktop (`>=1200px`): command bar trên cùng + Bento 3 cột (trái Quá hạn & Agenda, giữa Lịch tháng, phải Chi tiết ngày & Đếm khoảng/Chia sẻ) + dải mật độ 12 tháng bên dưới + statusbar/hoàn tác. `960px–1199px`: 2 cột. `<960px`: bottom dock + tab Lịch/Agenda/Công cụ + Quick-Add bottom sheet (`>=44px` touch target, input `16px`).
 - Tiếng Việt, tuần bắt đầu Chủ nhật.
 ## Stack & dữ liệu
-- HTML/CSS/JS thuần, không thư viện, không build: index.html, styles.css, logic.js (hàm thuần, window.DL + module.exports), app.js (DOM/controller), manifest.webmanifest, sw.js (cache deadline-v3, network-first), icon.svg, icon-192/512.png, apple-touch-icon.png. Classic script defer (chạy được qua file://).
-- localStorage: calendar.deadlines.v2 = {version:2, items} (tối đa 2000 mục); tự migrate từ calendar.notes.v1 (giữ key cũ); mobile luôn mở ở tab Lịch (không lưu tab).
-- JSON xuất: {version:2, exportedAt, items}, tên deadline-YYYY-MM-DD.json. Nhập nhận v1 và v2.
+- HTML/CSS/JS thuần, không thư viện, không build: index.html, styles.css, logic.js (hàm thuần, window.DL + module.exports), app.js (DOM/controller), manifest.webmanifest, sw.js (cache deadline-v6, network-first), icon.svg, icon-192/512.png, apple-touch-icon.png. Classic script defer (chạy được qua file://).
+- localStorage: calendar.deadlines.v2 = {version:2, items} (tối đa 2000 mục) và calendar.tags.v1 = {version:1, seeded:true, tags} (tối đa 60 nhãn); tự migrate từ calendar.notes.v1 (giữ key cũ); mobile luôn mở ở tab Lịch (không lưu tab).
+- JSON xuất: {version:2, exportedAt, items, tags?} (ẩn tags ở chế độ chỉ xem), tên deadline-YYYY-MM-DD.json. Nhập nhận v1 và v2 (có hoặc không có tags).
 - Link chia sẻ: #plan=z/r + base64url của {v:2, d:[[date,title,time,urgent,tag,done]]}; vẫn đọc payload v1.
 - SW chỉ đăng ký trên https/localhost/127.0.0.1.
 
@@ -40,7 +40,7 @@ Cập nhật lần cuối: 2026-11-27
 - 2026-11-27 – UX bộ chọn giờ đồng hồ: đồng hồ 2 vòng 24h (vòng ngoài 01–12, vòng trong 13–23 & 00), chọn Giờ tự chuyển Phút (chia vạch 5 phút + kéo/chạm từng phút lẻ) kèm chip gợi ý nhanh (09:00, 12:00, 17:00, 21:00, 23:59), ô nhập text `HH:MM` + 1 nút icon đồng hồ bên phải trong cùng box, áp dụng cả 3 chỗ (Chi tiết ngày, Sửa inline, Quick-Add mobile).
 - 2026-11-27 – UX làm nổi bật Agenda & nội dung deadline: áp dụng cả danh sách việc (Agenda, Quá hạn, Chi tiết ngày, Khoảng) lẫn dòng việc trên ô Lịch tháng (`all_surfaces`); thẻ việc `li.ditem` nền nhẹ + vạch trái `3.5px` theo trạng thái/tag (`calm_cards`), `.dttl` 14.5px desktop / 15px mobile, `.dtm` & `.djump` dạng pill, `.ditem-edit` 1 cột; bộ lọc `.ag-tab` có pill đếm `.ag-cnt` / `.ov-has`, desktop nới `#agendaModule ul.dlist` tới `min(56vh, 520px)` và mobile giữ `max-height: none` (`scannable_expanded`); `sw.js` `CACHE = "deadline-v4"`.
 - 2026-11-27 – Đổi cách chuyển tháng: PA1 (đưa cụm chuyển tháng `‹ T{prev}` · `Tháng X, YYYY ▾` · `T{next} ›` + popover chọn Tháng/Năm `#monthPicker` + nút `Hôm nay` vào đầu thẻ Lịch `.cal-center` cho cả desktop & mobile; góc trên trái giữ `Lịch Deadline`), thêm phím tắt `[` / `]` và `PageUp` / `PageDown`, bump `sw.js` `CACHE = "deadline-v5"`. Builder: `sonnet-builder`.
-- 2026-11-27 – Đã duyệt kế hoạch Quản lý nhãn & màu tùy chỉnh (`opus-builder`): hộp thoại "Quản lý nhãn" (`modal`) mở từ nút ở footer lịch, chip `+ Quản lý` trong `tagChips()` (tạm đóng Quick-Add trên mobile để tránh stacked modal iOS), & mục Công cụ mobile; bảng 9 màu Calm + color picker/hex tự do (`palette_plus_picker`) tính nền nhạt/viền/chữ WCAG AA có cache; `calendar.tags.v1` tách khỏi `STORE_V2` (`logic.js` thêm `STORE_TAGS`, `MAX_TAGS=60`, `normalizeTagName`, `tagKey` fallback `"raw:"`, `validHex`, `cleanTags`, mở rộng `parseImport`); sửa/xóa nhãn đồng bộ lên `items`/`agendaTag`/drafts kèm xác nhận inline & `lastUndo` dual-snapshot; Xuất/Nhập JSON tương thích ngược; bump `sw.js` `CACHE = "deadline-v6"`.
+- 2026-11-27 – Hoàn thành Quản lý nhãn & màu tùy chỉnh (`opus-builder` + sửa layout mobile 320px qua `sonnet-builder`): hộp thoại "Quản lý nhãn" (`modal`) mở từ footer lịch, chip `+ Quản lý` (tạm đóng Quick-Add trên mobile để tránh stacked modal iOS), & mục Công cụ mobile; 9 màu Calm + color picker/hex tự do (`palette_plus_picker`) tự tính nền nhạt/viền/chữ WCAG AA (`>= 4.5:1`); `calendar.tags.v1` tách khỏi `STORE_V2` (`logic.js`: `STORE_TAGS`, `MAX_TAGS=60`, `normalizeTagName`, `tagKey` fallback `"raw:"`, `validHex`, `cleanTags`, `parseImport`); sửa/xóa nhãn đồng bộ lên `items`/`agendaTag`/drafts kèm xác nhận inline & `lastUndo`; Xuất/Nhập JSON tương thích ngược; `sw.js` `CACHE = "deadline-v6"`.
 
 ## Giả định chưa xác nhận
 - Tab mặc định dưới 960px luôn là "cal" (đã chốt 2026-11-27); giữ `Chỉ xem` trong Công cụ và giữ nguyên icon PWA hiện tại; `DL.barSpec` giữ nguyên trong `logic.js`.
@@ -48,4 +48,4 @@ Cập nhật lần cuối: 2026-11-27
 - Đồng bộ PC ↔ điện thoại chỉ qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
 
 ## Việc đang dở / bước tiếp theo
-- 2026-11-27 – Đang triển khai Quản lý nhãn & tùy chỉnh màu qua `opus-builder`.
+- 2026-11-27 – Đã kiểm tra xong E2E (desktop + mobile 390/320) cho Quản lý nhãn & tùy chỉnh màu; chờ người dùng xác nhận `git commit` lên `main`.
