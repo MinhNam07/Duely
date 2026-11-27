@@ -1299,7 +1299,7 @@
         onChange: v => { editDraft.time = v; },
         onClearErr: clearEditErr,
       });
-      return el("li", { class: "ditem", style: "grid-template-columns:1fr;padding:8px 0;" },
+      return el("li", { class: "ditem ditem-edit" },
         el("form", {
           class: "compact-form",
           style: "margin:0;",
@@ -1358,7 +1358,19 @@
     }
 
     const b = DL.badge(it, s.T, s.NOW);
-    return el("li", { class: "ditem" + (it.done ? " done" : ""), "data-id": it.id },
+    const ov = !it.done && DL.isOverdue(it, s.T, s.NOW);
+    const today = !it.done && !ov && it.date === s.T;
+    const urg = !it.done && it.priority === "urgent";
+    const cls = ["ditem"];
+    if (it.done) cls.push("done");
+    else {
+      if (ov) cls.push("ov");
+      else if (today) cls.push("today");
+      if (urg) cls.push("urg");
+    }
+    const rowAttrs = { class: cls.join(" "), "data-id": it.id };
+    if (it.tag) rowAttrs.style = typeVars(it.tag);
+    return el("li", rowAttrs,
       s.readonly
         ? el("span", { class: "chk-hit" }, it.done ? svgIcon("check", 15) : null)
         : el("label", { class: "chk-hit" },
@@ -1441,7 +1453,7 @@
     agMod.replaceChildren(
       el("div", { class: "mod-head" },
         el("h2", { text: "Agenda" }),
-        el("span", { class: "c-more", text: agList.length + " mục" })
+        el("span", { class: "ag-count", text: agList.length + " mục" })
       ),
       el("div", { class: "mod-body" },
         el("div", { class: "ag-filters", role: "group", "aria-label": "Bộ lọc Agenda" },
@@ -1449,10 +1461,10 @@
             const cnt = DL.agendaList(s.data, k, s.T, s.NOW, s.agendaTag).length;
             return el("button", {
               type: "button",
-              class: "ag-tab",
+              class: "ag-tab" + (k === "overdue" && cnt > 0 ? " ov-has" : ""),
               "aria-pressed": s.agendaFilter === k ? "true" : "false",
               onclick: () => ctrl.setAgendaFilter(k),
-            }, el("span", { text: lbl }), el("span", { text: String(cnt) }));
+            }, el("span", { text: lbl }), el("span", { class: "ag-cnt", text: String(cnt) }));
           })
         ),
         (tags.length || (s.agendaFilter === "done" && !s.readonly && agList.length))
@@ -1524,7 +1536,7 @@
         else if (ov) rc.push("ov");
         if (urg) rc.push("urg");
         return el("span", { class: rc.join(" "), style: typeVars(it.tag) },
-          ov ? warnIcon(11) : el("span", { class: "dot" }),
+          ov ? warnIcon(11) : null,
           it.time ? el("span", { class: "tm", text: it.time }) : null,
           el("span", { class: "tx", text: it.title }),
           urg ? el("span", { class: "gp", text: "Gấp" }) : null,
@@ -1740,7 +1752,7 @@
           el("span", { text: (n + 1) + " ngày tính cả hai đầu · " + DL.fmt(r[0]) + " đến " + DL.fmt(r[1]) })
         ),
         sorted.length
-          ? el("ul", { class: "dlist", style: "max-height:200px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
+          ? el("ul", { class: "dlist", style: "max-height:240px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
           : el("div", { class: "empty-box", text: "Không có deadline trong khoảng này." })
       );
     } else {

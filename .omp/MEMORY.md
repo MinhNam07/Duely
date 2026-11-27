@@ -38,7 +38,7 @@ Cập nhật lần cuối: 2026-11-27
 - 2026-11-26 – duyệt kế hoạch Lịch Deadline PWA (local://deadline-tracker-plan.md): tách đa file, model v2, Agenda, tab mobile, Gộp/Thay thế khi nhập, xóa calendar.html. Builder: opus-builder.
 - 2026-11-26 – builder tự chọn: "7 ngày tới" tính cả hôm nay tới hết ngày thứ 7; mục đã xong không có badge; chế độ chỉ xem mở ở deadline chưa xong gần nhất; không có icon maskable.
 - 2026-11-27 – UX bộ chọn giờ đồng hồ: đồng hồ 2 vòng 24h (vòng ngoài 01–12, vòng trong 13–23 & 00), chọn Giờ tự chuyển Phút (chia vạch 5 phút + kéo/chạm từng phút lẻ) kèm chip gợi ý nhanh (09:00, 12:00, 17:00, 21:00, 23:59), ô nhập text `HH:MM` + 1 nút icon đồng hồ bên phải trong cùng box, áp dụng cả 3 chỗ (Chi tiết ngày, Sửa inline, Quick-Add mobile).
-- 2026-11-27 – UX làm nổi bật Agenda & nội dung deadline: áp dụng cả danh sách việc (Agenda, Quá hạn, Chi tiết ngày) lẫn dòng việc trên ô Lịch tháng (`all_surfaces`); kiểu thẻ tách bạch nhẹ + vạch nhấn bên trái theo trạng thái (`calm_cards`), tên việc 14.5–15px đậm rõ, giờ thành pill riêng; bộ lọc Agenda nổi bật số đếm, nới vùng cuộn / bỏ giới hạn `max-height: 380px` trên mobile (`scannable_expanded`).
+- 2026-11-27 – UX làm nổi bật Agenda & nội dung deadline: áp dụng cả danh sách việc (Agenda, Quá hạn, Chi tiết ngày, Khoảng) lẫn dòng việc trên ô Lịch tháng (`all_surfaces`); thẻ việc `li.ditem` nền nhẹ + vạch trái `3.5px` theo trạng thái/tag (`calm_cards`), `.dttl` 14.5px desktop / 15px mobile, `.dtm` & `.djump` dạng pill, `.ditem-edit` 1 cột; bộ lọc `.ag-tab` có pill đếm `.ag-cnt` / `.ov-has`, desktop nới `#agendaModule ul.dlist` tới `min(56vh, 520px)` và mobile giữ `max-height: none` (`scannable_expanded`); `sw.js` `CACHE = "deadline-v4"`.
 
 ## Giả định chưa xác nhận
 - Tab mặc định dưới 960px luôn là "cal" (đã chốt 2026-11-27); giữ `Chỉ xem` trong Công cụ và giữ nguyên icon PWA hiện tại; `DL.barSpec` giữ nguyên trong `logic.js`.
@@ -46,4 +46,4 @@ Cập nhật lần cuối: 2026-11-27
 - Đồng bộ PC ↔ điện thoại chỉ qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
 
 ## Việc đang dở / bước tiếp theo
-- 2026-11-27 – Đang lập kế hoạch làm rõ và nổi bật Agenda + nội dung việc/deadline theo các lựa chọn UX đã chốt.
+- Không có; vừa hoàn tất nâng cấp hiển thị Agenda & thẻ deadline (`calm_cards`, `scannable_expanded`, `all_surfaces`, `deadline-v4`).
