@@ -11,3 +11,5 @@ DESIGN.md
 PRODUCT.md
 README.md
 .DS_Store
+node_modules
+dist

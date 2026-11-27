@@ -290,6 +290,7 @@ svg { flex: none; }
   gap: 8px;
 }
 .tools-menu .tm-item:hover { background: var(--hover); }
+.tools-menu .tm-item:disabled, .mt-item:disabled { opacity: 0.55; cursor: default; }
 .tools-menu .tm-meta,
 .mt-meta {
   margin: 6px 0 0;
@@ -311,6 +312,20 @@ svg { flex: none; }
   color: var(--urg);
   font-weight: 600;
 }
+.tools-menu .tm-sync,
+.mt-sync {
+  margin: 6px 0 0;
+  padding: 6px 10px 2px;
+  border-top: 1px solid var(--grid);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--muted);
+}
+.mt-sync { padding: 8px 8px 0; }
+.tools-menu .tm-sync.is-error,
+.mt-sync.is-error { color: var(--ov); font-weight: 600; }
+.tools-menu .tm-sync.is-offline,
+.mt-sync.is-offline { color: var(--urg); font-weight: 600; }
 .tools-menu .tm-sub {
   padding: 8px 10px 2px;
   font-size: var(--fs-xs);

@@ -17,17 +17,17 @@ Cập nhật lần cuối: 2026-11-27
 - Tiếng Việt, tuần bắt đầu Chủ nhật.
 
 ## Stack & dữ liệu
-- Stack mục tiêu (đang lên kế hoạch 2026-11-27): `Vite` + Vanilla `TypeScript` + `vite-plugin-pwa` (Workbox tự sinh SW); giữ nguyên `styles.css` (Calm Workspace) và chuyển `logic.js` sang module TS giữ full bộ test. (trước: HTML/CSS/JS thuần, không thư viện, không build, đổi 2026-11-27)
-- Lưu trữ cục bộ (offline-first): `IndexedDB` (`lich-deadline`) làm kho chính + fallback/migrate 1 lần từ `localStorage` (`calendar.deadlines.v2`, `calendar.tags.v1`, `calendar.meta.v1`, `calendar.theme`, `calendar.notes.v1`); mobile luôn mở ở tab `Lịch`.
-- Đồng bộ từ xa: Vercel Serverless (`api/*.ts`) + Turso (`@libsql/client`, SQLite/libSQL), gộp LWW theo `updatedAt` + `tombs`; mở trực tiếp `/api/sync` không mật khẩu/đăng nhập (chỉ giới hạn kích thước & validate payload).
+- Stack hiện tại (đã chuyển đổi 2026-11-27): `Vite 6` + Vanilla `TypeScript 5.8` + `vite-plugin-pwa` (Workbox tự sinh `sw.js` & `manifest.webmanifest`, icon trong `public/`), chia module `shared/` (`logic.ts`, `sync-merge.ts`, `types.ts`), `src/` (`core/`, `storage/`, `sync/`, `ui/`), `api/` (`_db.ts`, `health.ts`, `sync.ts`), giữ nguyên `styles.css` (Calm Workspace). (trước: HTML/CSS/JS thuần, không thư viện, không build, đổi 2026-11-27)
+- Lưu trữ cục bộ (offline-first): `IndexedDB` (`lich-deadline` v2: `items`, `tags`, `tombs`, `meta`; giữ `"kv"` khi upgrade để migrate) + migrate 1 lần idempotent từ `localStorage` (`calendar.deadlines.v2`, `calendar.notes.v1`, `calendar.tags.v1`, `calendar.meta.v1`) và IDB v1 (`kv`: `deadlines`, `tags`, `meta`), giữ `calendar.theme` ở `localStorage` chống chớp màu; mobile luôn mở ở tab `Lịch`.
+- Đồng bộ từ xa: Vercel Serverless (`api/*.ts`) + Turso (`@libsql/client`, SQLite/libSQL), full-state LWW trong `db.transaction("write")` (`items`, `item_tombs`, `tags` có `updated_at`/`deleted_at`), `clockOffset` + `in-flight revision`; `/api/sync` mở không mật khẩu/đăng nhập (giới hạn body `<= 512 KB`, sanitize schema, `503 not_configured` nếu thiếu env Turso, `Cache-Control: no-store`); tắt sync ở `#plan=`.
 - JSON xuất: `{version:2, exportedAt, items, tags?, tombs?}` (ẩn tags ở chỉ xem), tên `deadline-YYYY-MM-DD.json`. Nhập nhận v1/v2. Link chia sẻ `#plan=z/r...` chỉ xem. Xuất `.ics` (Asia/Ho_Chi_Minh).
 - SW chỉ đăng ký trên `https`/`localhost`/`127.0.0.1`.
 
 ## Quy ước
-- Trả lời tiếng Việt. Server thử nghiệm cục bộ: `python3 -m http.server 4173` → `http://127.0.0.1:4173/`.
-- Kiểm tra: `node --check logic.js && node --check app.js && node --test` (`test/logic.test.js`, 18/18 test), `impeccable detect --json`, và headless Chromium trên `http://127.0.0.1:4173/` (dọn `localStorage`/`indexedDB` trước/sau khi đo).
-- Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`; nhánh chính `main`, repo GitHub `MinhNam07/Duely` (thư mục `/Users/henrynguyen/Duely`).
-- Deploy: Vercel project `duely` (team `nam-duong-tea`), Production URL `https://duely-two.vercel.app`, liên kết GitHub `MinhNam07/Duely`.
+- Trả lời tiếng Việt. Dev/preview cục bộ: `npm run dev` (`vite`) hoặc `npm run build && npx vite preview --host 127.0.0.1 --port 4173` (cần `vercel dev` + env Turso để chạy `/api/*`).
+- Kiểm tra: `npm run typecheck` (`tsconfig.app.json` + `tsconfig.api.json`), `npm test` (`vitest run`: `logic.test.ts`, `migrate.test.ts`, `sync.test.ts`), `npm run build`, `impeccable detect --json`, headless browser (`1440×900`, `1280×800`, `768×900`, `375×812`, `320×660`; dọn `localStorage`/`indexedDB` trước/sau đo).
+- Git: `.gitignore` bỏ qua `.DS_Store`, `.vercel`, `.claude/`, `.env*`, `node_modules`, `dist`; nhánh chính `main`, repo GitHub `MinhNam07/Duely`.
+- Deploy: Vercel project `duely` (team `nam-duong-tea`), Production URL `https://duely-two.vercel.app`, build `npm run build` → `dist/`, cần env `TURSO_DATABASE_URL` & `TURSO_AUTH_TOKEN`.
 
 ## Tiêu chí "xong"
 - Mở `index.html` thấy Calm Workspace tháng hiện tại với dữ liệu thật (`calendar.deadlines.v2` / migrate `v1`); thêm/sửa/xong/xóa/dời deadline; `Lên lại kế hoạch` quá hạn; `Danh sách việc` & tìm kiếm đúng; `<960px` bottom dock + Quick-Add mượt không tràn ngang ở 375px/320px; `#plan=` chỉ xem; xuất/nhập JSON & `.ics`; Sáng/Tối; offline trên localhost/https; `node --test` và `impeccable detect` đạt.
@@ -47,10 +47,11 @@ Cập nhật lần cuối: 2026-11-27
 - 2026-11-28 – Duyệt kế hoạch Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`local://year-view-range-deadline-plan.md`): `range_mode = "both"` (mặc định 1 việc kéo dài `startDate → date`, tùy chọn mỗi ngày 1 việc `<= 60` ngày, 1 Undo), `span_display = "full_span"` (hiển thị Bắt đầu / Ngày X/Y / Hạn chót, đếm số/quá hạn 1 lần theo `date`), `year_layout = "center_replace_mstrip"` (`Tháng | Năm` ở đầu `.cal-center`, ẩn `.mstrip` khi ở Năm), `year_interaction = "drag_dots"` (ô ngày có số + chấm/viền + nền dải, kéo/Shift+bấm xuyên 12 tháng), `CACHE = "deadline-v30"`.
 
 ## Giả định chưa xác nhận
-- Tab mặc định dưới 960px luôn là `"cal"`; giữ `Chỉ xem` trong Công cụ và bộ icon PWA hiện tại; `DL.barSpec` giữ nguyên trong `logic.js`.
+- Tab mặc định dưới 960px luôn là `"cal"`; giữ `Chỉ xem` trong Công cụ và bộ icon PWA hiện tại; `barSpec` nằm trong `shared/logic.ts`.
 - [giả định] `SOON_DAYS = 7` dùng chung cho tóm tắt header, bộ lọc `7 ngày tới`, số trên tab `Việc`.
-- Đồng bộ PC ↔ điện thoại qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
+- Đồng bộ đa thiết bị qua `/api/sync` (Turso) khi có cấu hình env; luôn giữ Xuất/Nhập JSON & `.ics` dự phòng.
 
 - 2026-11-28 – Đã hoàn thành Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`sw.js` `CACHE = "deadline-v30"`, 18/18 unit test, `impeccable detect --json` `[]`, headless Chromium kiểm tra `1440×900`, `1280×800`, `768×900`, `375×812`, `320×660` đều 0 lỗi và `overflowX: 0`).
 - 2026-11-27 – Chuẩn bị repo, commit tài liệu đánh giá/nghiên cứu (`34e1f2d`), push `origin/main` và deploy production lên Vercel (`https://duely-two.vercel.app`).
 - 2026-11-27 – Chốt hướng chuyển đổi kiến trúc + đồng bộ: Vite + Vanilla TypeScript + `vite-plugin-pwa`, IndexedDB làm kho chính trên trình duyệt (tự migrate từ `localStorage`), đồng bộ qua Vercel Serverless (`api/`) + Turso SQLite (`@libsql/client`), giữ `/api/sync` mở không mật khẩu/xác thực (chấp nhận rủi ro URL công khai, giới hạn dung lượng & sanitize payload).
+- 2026-11-27 – Hoàn thành chuyển đổi Vite + Vanilla TypeScript + `vite-plugin-pwa` + IndexedDB v2 + Vercel Serverless Turso qua `opus-builder` (`typecheck` 0 lỗi, `vitest` 28/28 pass, `vite build` tạo `dist/sw.js` 14 entries, headless WebKit 5 viewport & migrate IDB v1→v2 & `#plan=` đạt; còn cấu hình `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` trên Vercel để bật sync live).
