@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "styles.css"
+        ],
+        "createdAt": "2026-11-27T09:08:46.378Z",
+        "reason": "user confirmed: keep .c-row 3px tag-color left border on calendar rows (2026-11-27)"
+      }
+    ]
+  }
+}

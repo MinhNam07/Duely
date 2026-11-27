@@ -202,6 +202,9 @@
     if (filter === "overdue") list = items.filter(it => isOverdue(it, today, nowHHMM));
     else if (filter === "open") list = items.filter(it => !it.done);
     else if (filter === "done") list = items.filter(it => it.done);
+    // "soon" / "upcoming": như "todo" / "open" nhưng bỏ việc quá hạn (đã có mục Quá hạn riêng, không liệt kê hai lần)
+    else if (filter === "soon") list = items.filter(it => isTodo(it, today) && !isOverdue(it, today, nowHHMM));
+    else if (filter === "upcoming") list = items.filter(it => !it.done && !isOverdue(it, today, nowHHMM));
     else list = items.filter(it => isTodo(it, today));
     const tk = tagKey(tag);
     if (tk) list = list.filter(it => tagKey(it.tag) === tk);

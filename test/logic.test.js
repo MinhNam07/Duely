@@ -109,6 +109,11 @@ test("agendaList và summary", () => {
   assert.deepEqual(ids("overdue"), ["over"]);
   assert.deepEqual(ids("open"), ["over", "soon", "far"]);
   assert.deepEqual(ids("done"), ["done"]);
+  assert.deepEqual(ids("soon"), ["soon"], "soon = todo trừ quá hạn");
+  assert.deepEqual(ids("upcoming"), ["soon", "far"], "upcoming = open trừ quá hạn");
+  assert.equal(ids("soon").length, DL.summary(items, T, "09:00").soon, "pill 7 ngày tới khớp danh sách");
+  const dueNow = [item({ id: "past-time", date: T, time: "08:00" }), item({ id: "later", date: T, time: "18:00" })];
+  assert.deepEqual(DL.agendaList(dueNow, "soon", T, "09:00").map(i => i.id), ["later"], "hôm nay quá giờ thuộc Quá hạn");
   assert.deepEqual(DL.agendaList(items, "open", T, "09:00", "#HỌP").map(i => i.id), ["soon"], "bỏ # và không phân biệt hoa thường");
   assert.deepEqual(DL.agendaList(items, "open", T, "09:00", "Học").map(i => i.id), []);
   assert.deepEqual(DL.agendaList(items, "open", T, "09:00", "họp").map(i => i.id), ["soon"]);

@@ -43,6 +43,7 @@
       share: ["M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "M16 6l-4-4-4 4", "M12 2v13"],
       download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3"],
       upload: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12"],
+      import: ["M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4", "M10 17l5-5-5-5", "M15 12H3"],
       undo: ["M3 7v6h6", "M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"],
       close: ["M18 6L6 18", "M6 6l12 12"],
       sliders: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
@@ -344,11 +345,13 @@
   $("clearSearch").append(svgIcon("close", 13));
   $("toolsSummary").append(chevronIcon(14));
   $("btnNew").prepend(svgIcon("plus", 14));
+  $("btnTags").prepend(svgIcon("tag", 14));
   $("btnShare").prepend(svgIcon("share", 14));
   $("btnExport").prepend(svgIcon("download", 14));
-  $("btnImport").prepend(svgIcon("upload", 14));
+  $("btnImport").prepend(svgIcon("import", 14));
   $("btnExportIcs").prepend(svgIcon("calendar", 14));
   $("btnInstall").prepend(svgIcon("plus", 14));
+  $("btnReadonly").replaceChildren(eyeIcon(14), el("span", { id: "readonlyLbl", text: "Chỉ xem" }));
   $("btnMobSearch").append(svgIcon("search", 18));
   $("mpPrevYear").append(svgIcon("prev", 14));
   $("mpNextYear").append(svgIcon("next", 14));
@@ -358,7 +361,7 @@
   $("dockNew").prepend(svgIcon("plus", 16));
   $("mobBtnShare").prepend(svgIcon("share", 16));
   $("mobBtnExport").prepend(svgIcon("download", 16));
-  $("mobBtnImport").prepend(svgIcon("upload", 16));
+  $("mobBtnImport").prepend(svgIcon("import", 16));
   $("mobBtnExportIcs").prepend(svgIcon("calendar", 16));
   $("mobBtnInstall").prepend(svgIcon("plus", 16));
   $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
@@ -393,7 +396,7 @@
     let tags = [];
     let tagsNeedSeedSave = false;
     let shareLink = "";
-    let agendaFilter = "todo";
+    let agendaFilter = "soon";
     let agendaTag = "";
     let searchQuery = "";
     let editingId = null;
@@ -412,6 +415,9 @@
     let lsSavedAt = 0;
     let meta = loadMeta();
     let storagePersisted = null;
+    let itemsDirty = false;
+    let tagsDirty = false;
+    let mirrorDone = false;
 
     const notify = () => { if (typeof hooks.render === "function") hooks.render(); };
 
@@ -448,6 +454,7 @@
 
     // Mọi thao tác đổi danh sách đều đi qua đây: mục biến mất → bia mộ, mục quay lại (Hoàn tác) → bỏ bia mộ.
     function save() {
+      itemsDirty = true;
       const tr = DL.trackDeletes(savedIds, items, tombs);
       items = tr.items;
       tombs = DL.cleanTombs(tr.tombs);
@@ -509,7 +516,11 @@
         return false;
       }
     }
-    const saveTags = () => persistTags(tags);
+    const saveTags = () => {
+      tagsDirty = true;
+      tagsNeedSeedSave = false;
+      return persistTags(tags);
+    };
     const snapshotTags = () => tags.map(t => ({ ...t }));
 
     function seedDefaultTags(loadedItems) {
@@ -688,7 +699,7 @@
     }
 
     function setAgendaFilter(f) {
-      agendaFilter = f;
+      agendaFilter = f === "todo" ? "soon" : f === "open" ? "upcoming" : f;
       renderAll();
     }
 
@@ -775,6 +786,10 @@
       if (readonly) return;
       editingId = id;
       editingWhere = where || "day";
+      if (!refocus) {
+        const esc = s => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s);
+        refocus = ['ul.dlist[data-where="' + esc(editingWhere) + '"] > li.ditem.ditem-edit input[type="text"]'];
+      }
       renderAll();
     }
 
@@ -1261,7 +1276,7 @@
         }
         readonly = false;
         shared = [];
-        if (tagsNeedSeedSave && saveTags()) tagsNeedSeedSave = false;
+        if (mirrorDone && tagsNeedSeedSave && persistTags(tags)) tagsNeedSeedSave = false;
         if (typeof hooks.onBanner === "function") hooks.onBanner(null, false, false);
         renderAll();
         return;
@@ -1385,24 +1400,118 @@
       };
     }
 
+    function buildRowRefocus(row) {
+      const ul = row.closest("ul.dlist");
+      const where = ul?.dataset?.where || "";
+      const id = row.dataset.id || "";
+      const esc = s => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s);
+      const listSel = where ? 'ul.dlist[data-where="' + esc(where) + '"]' : "ul.dlist";
+      const prevIds = ul ? [...ul.querySelectorAll(":scope > li.ditem[data-id]")].map(li => li.dataset.id) : [];
+      const idx = prevIds.indexOf(id);
+      const targets = [];
+      const pushRow = itemId => {
+        const selStr = listSel + ' > li.ditem[data-id="' + esc(itemId) + '"]';
+        targets.push(selStr + " input.chk", selStr + " button");
+      };
+      if (id) pushRow(id);
+      if (idx >= 0) {
+        for (let i = idx + 1; i < prevIds.length; i++) pushRow(prevIds[i]);
+        for (let i = idx - 1; i >= 0; i--) pushRow(prevIds[i]);
+      }
+      targets.push(listSel + " > li.ditem input.chk", listSel + " > li.ditem button");
+      if (where === "overdue") {
+        targets.push("#overdueModule .rescue-btn", '#agendaModule ul.dlist > li.ditem input.chk', '#agendaModule .ag-tab[aria-pressed="true"]');
+      } else if (where === "agenda") {
+        targets.push("#agendaModule .empty-box", '#agendaModule .ag-tab[aria-pressed="true"]', "#agendaModule select");
+      } else if (where === "day") {
+        targets.push("#inspectorModule .empty-box", '#inspectorModule .insp-add-form button[type="submit"]', "#inspectorModule .insp-qa");
+      } else if (where === "range") {
+        targets.push("#rangeModule .empty-box", "#rangeModule .mod-head button");
+      }
+      targets.push("#btnNew", "#dockNew");
+      return targets;
+    }
+
     function bindShortcuts(callbacks = {}) {
       const onKey = e => {
-        if (e.metaKey || e.ctrlKey || e.altKey) return;
         if (document.querySelector("dialog[open]")) return;
         const active = document.activeElement;
-        const inInput = active && active.matches && active.matches("input, textarea, select, [contenteditable]");
+        // Checkbox không nhận ký tự gõ nên không xem là ô nhập text (giữ phím tắt dòng việc và Ctrl/⌘ Z).
+        const inTextInput = active && active.matches && active.matches(
+          'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]), textarea, select, [contenteditable]:not([contenteditable="false"])'
+        );
+        // Ctrl/⌘ Z: hoàn tác thao tác cuối (không chiếm Ctrl Z khi đang gõ trong ô nhập)
+        if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
+          if (!inTextInput && lastUndo && !readonly) {
+            e.preventDefault();
+            const undoRow = active && active.closest ? active.closest("li.ditem[data-id]") : null;
+            const emptyBox = !undoRow && active && active.matches && active.matches(".empty-box[data-where]") ? active : null;
+            if (undoRow) refocus = buildRowRefocus(undoRow);
+            else if (emptyBox) {
+              const w = emptyBox.dataset.where || "";
+              const esc = s => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s);
+              const listSel = w ? 'ul.dlist[data-where="' + esc(w) + '"]' : "ul.dlist";
+              refocus = [listSel + " > li.ditem input.chk", listSel + " > li.ditem button", "#btnNew", "#dockNew"];
+            }
+            undoLast();
+          }
+          return;
+        }
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
         const mpOpen = !document.getElementById("monthPicker")?.hidden;
         if (e.key === "Escape") {
           if (typeof callbacks.onEscape === "function") {
-            callbacks.onEscape(inInput, active);
+            callbacks.onEscape(inTextInput, active);
             return;
           }
-          if (inInput && active.blur) active.blur();
+          if (inTextInput && active.blur) active.blur();
           if (editingId) cancelEdit();
           else if (end) clearRange();
           return;
         }
-        if (inInput) return;
+        if (inTextInput) return;
+        const row = active && active.closest ? active.closest("li.ditem[data-id]") : null;
+        if (row && !row.classList.contains("ditem-edit") && !mpOpen && !e.shiftKey && !readonly) {
+          const k = e.key;
+          const kl = k.length === 1 ? k.toLowerCase() : k;
+          if (kl === "x" || kl === "m" || kl === "w" || kl === "e" || k === "Delete" || k === "Backspace") {
+            e.preventDefault();
+            const id = row.dataset.id;
+            const it = items.find(x => x.id === id);
+            if (!it) return;
+            if (kl === "e") {
+              const ul = row.closest("ul.dlist");
+              const where = ul?.dataset?.where || "day";
+              const esc = s => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s);
+              refocus = ['ul.dlist[data-where="' + esc(where) + '"] > li.ditem.ditem-edit input[type="text"]'];
+              if (typeof callbacks.startEdit === "function") callbacks.startEdit(id, where);
+              else startEdit(id, where);
+              return;
+            }
+            if (kl === "x") {
+              refocus = buildRowRefocus(row);
+              toggleDone(id, !it.done);
+              return;
+            }
+            if (kl === "m") {
+              if (it.done) return;
+              refocus = buildRowRefocus(row);
+              rescheduleItem(id, "tomorrow");
+              return;
+            }
+            if (kl === "w") {
+              if (it.done) return;
+              refocus = buildRowRefocus(row);
+              rescheduleItem(id, "plus7");
+              return;
+            }
+            if (k === "Delete" || k === "Backspace") {
+              refocus = buildRowRefocus(row);
+              deleteItem(id);
+              return;
+            }
+          }
+        }
         if (!e.shiftKey && (e.key === "[" || e.key === "PageUp")) {
           e.preventDefault();
           if (typeof callbacks.prevMonth === "function") callbacks.prevMonth();
@@ -1456,6 +1565,7 @@
       if (e.key === META_KEY) { meta = loadMeta(); bgRefresh(); return; }
       if (e.key !== DL.STORE_V2 && e.key !== DL.STORE_TAGS && e.key !== null) return;
       if (e.key === DL.STORE_V2 || e.key === null) {
+        itemsDirty = true;
         const loaded = loadItems();
         items = loaded.items;
         tombs = loaded.tombs || {};
@@ -1468,6 +1578,8 @@
         }
       }
       if (e.key === DL.STORE_TAGS || e.key === null) {
+        tagsDirty = true;
+        tagsNeedSeedSave = false;
         tags = loadTags(items).tags;
       }
       lastUndo = null;
@@ -1479,42 +1591,70 @@
 
     // Nếu bản IndexedDB mới hơn localStorage (localStorage bị xóa hoặc ghi lỗi) → khôi phục; ngược lại → làm mới bản sao.
     async function reconcileWithMirror() {
-      const [mi, mt, mm] = await Promise.all([IDB.get("deadlines"), IDB.get("tags"), IDB.get("meta")]);
+      let itemsChanged = false;
+      let tagsChanged = false;
+      let metaChanged = false;
       let note = null;
-      const miAt = mi ? Number(mi.savedAt) || 0 : 0;
-      if (mi && Array.isArray(mi.items) && miAt > lsSavedAt) {
-        const r = DL.cleanV2(mi);
-        if (r.items.length || !items.length) {
-          items = r.items;
-          tombs = DL.cleanTombs(mi.tombs);
-          savedIds = new Set(items.map(it => it.id));
-          persist(items, tombs);
-          if (items.length) note = ["Đã khôi phục " + items.length + " deadline từ bản sao dự phòng trong trình duyệt.", false];
+      try {
+        const [mi, mt, mm] = await Promise.all([IDB.get("deadlines"), IDB.get("tags"), IDB.get("meta")]);
+        const miAt = mi ? Number(mi.savedAt) || 0 : 0;
+        if (!itemsDirty && mi && Array.isArray(mi.items) && miAt > lsSavedAt) {
+          const r = DL.cleanV2(mi);
+          if (r.items.length || !items.length) {
+            items = r.items;
+            tombs = DL.cleanTombs(mi.tombs);
+            savedIds = new Set(items.map(it => it.id));
+            persist(items, tombs);
+            itemsChanged = true;
+            if (items.length) note = ["Đã khôi phục " + items.length + " deadline từ bản sao dự phòng trong trình duyệt.", false];
+          }
+        } else if (!itemsDirty && (items.length || Object.keys(tombs).length)) {
+          IDB.put("deadlines", { version: 2, savedAt: lsSavedAt || Date.now(), items, tombs });
         }
-      } else if (items.length || Object.keys(tombs).length) {
-        IDB.put("deadlines", { version: 2, savedAt: lsSavedAt || Date.now(), items, tombs });
+        if (mt && Array.isArray(mt.tags) && tagsNeedSeedSave && !tagsDirty) {
+          tags = appendMissingItemTags(DL.cleanTags(mt.tags), items);
+          tagsNeedSeedSave = false;
+          persistTags(tags);
+          tagsChanged = true;
+        } else if (!tagsNeedSeedSave && !tagsDirty && !mt) {
+          IDB.put("tags", { version: 1, savedAt: Date.now(), tags });
+        }
+        if (mm && Number(mm.lastBackupAt) > meta.lastBackupAt) {
+          meta.lastBackupAt = Number(mm.lastBackupAt);
+          saveMeta();
+          metaChanged = true;
+        }
+      } finally {
+        mirrorDone = true;
+        // Đảm bảo nhãn trong các việc vừa khôi phục (nếu chưa có bản sao nhãn) cũng được lưu xuống localStorage
+        if (itemsChanged && !tagsChanged && tagsNeedSeedSave && !tagsDirty) {
+          tags = appendMissingItemTags(tags, items);
+        }
+        if (tagsNeedSeedSave && !tagsDirty && !readonly && persistTags(tags)) {
+          tagsNeedSeedSave = false;
+        }
       }
-      if (mt && Array.isArray(mt.tags) && tagsNeedSeedSave) {
-        tags = appendMissingItemTags(DL.cleanTags(mt.tags), items);
-        tagsNeedSeedSave = false;
-        saveTags();
-      } else if (!tagsNeedSeedSave && !mt) {
-        IDB.put("tags", { version: 1, savedAt: Date.now(), tags });
-      }
-      if (mm && Number(mm.lastBackupAt) > meta.lastBackupAt) {
-        meta.lastBackupAt = Number(mm.lastBackupAt);
-        saveMeta();
+      if (metaChanged && typeof hooks.onBackupInfo === "function") hooks.onBackupInfo();
+      if (itemsChanged || tagsChanged) {
+        if (note && !readonly) say(note[0], note[1]);
+        if (!readonly || tagsChanged) bgRefresh();
+        if (tagsChanged && typeof hooks.onTagsExternalChange === "function") hooks.onTagsExternalChange();
       }
       return note;
     }
 
     async function checkPersist() {
+      const prev = storagePersisted;
       try {
         if (!navigator.storage || typeof navigator.storage.persisted !== "function") return;
         storagePersisted = await navigator.storage.persisted();
         if (!storagePersisted && typeof navigator.storage.persist === "function") storagePersisted = await navigator.storage.persist();
       } catch {
         storagePersisted = null;
+      }
+      if (storagePersisted !== prev) {
+        if (typeof hooks.onBackupInfo === "function") hooks.onBackupInfo();
+        else bgRefresh();
       }
     }
 
@@ -1542,12 +1682,23 @@
       const tagBoot = loadTags(items);
       tags = tagBoot.tags;
       tagsNeedSeedSave = tagBoot.needsSave;
-      const [restoreNote] = await Promise.all([reconcileWithMirror().catch(() => null), checkPersist()]);
-      await applyHash();
-      if (tagsNeedSeedSave && !readonly && saveTags()) tagsNeedSeedSave = false;
-      const note = boot.note || restoreNote || backupNudge();
-      if (note) say(note[0], note[1]);
-      renderAll();
+
+      const hasPlan = location.hash.startsWith("#plan=");
+      if (hasPlan) {
+        // Chờ giải mã #plan= trước lần vẽ đầu để người xem không thấy lịch cá nhân chớp qua
+        await applyHash();
+        const note = boot.note || backupNudge();
+        if (note) say(note[0], note[1]);
+      } else {
+        // Vẽ ngay từ localStorage, không chờ IndexedDB hay Storage API
+        if (typeof hooks.onBanner === "function") hooks.onBanner(null, false, false);
+        const note = boot.note || backupNudge();
+        if (note) say(note[0], note[1]);
+        renderAll();
+      }
+
+      checkPersist();
+      reconcileWithMirror().catch(() => null);
     }
 
     return {
@@ -1629,14 +1780,29 @@
       }
       const show = !!(msg || lastUndo) && !toastHidden;
       bar.className = "statusbar" + (err ? " err" : "") + (show ? " has-msg" : "");
-      const nodes = [el("span", { text: msg || "Phím tắt: [ ] đổi tháng · N thêm · T hôm nay · / tìm kiếm · kéo chuột qua lưới để đếm khoảng." })];
+      if (!show) { bar.replaceChildren(); return; }
+      const nodes = [el("span", { class: "sb-msg", text: msg || ("Có thể hoàn tác " + lastUndo.label + ".") })];
       if (lastUndo) {
         nodes.push(el("button", {
           type: "button",
-          class: "cbtn sm",
+          class: "cbtn sm sb-undo",
+          title: "Hoàn tác (Ctrl/⌘ Z)",
           onclick: () => ctrl.undoLast(),
         }, svgIcon("undo", 13), "Hoàn tác"));
       }
+      nodes.push(el("button", {
+        type: "button",
+        class: "sb-close",
+        "aria-label": "Đóng thông báo",
+        text: "×",
+        onclick: () => {
+          toastHidden = true;
+          clearTimeout(toastTimer);
+          toastTimer = null;
+          bar.className = "statusbar";
+          bar.replaceChildren();
+        },
+      }));
       bar.replaceChildren(...nodes);
     },
     onBanner(msg, err, readonly) {
@@ -1658,6 +1824,9 @@
         (info.removed ? " · " + info.removed + " sẽ bị xóa (đã xóa ở máy kia)" : "") + "." +
         (info.tagCount ? " Kèm " + info.tagCount + " nhãn." : "");
       $("importWarn").textContent = "Thay thế sẽ xóa " + info.currentCount + " deadline hiện có trên máy này.";
+      $("importReplace").textContent = info.currentCount
+        ? "Thay thế (xóa " + info.currentCount + " mục hiện có)"
+        : "Thay thế toàn bộ";
       const skip = $("importSkip");
       skip.hidden = !info.skipped && !info.invalid;
       skip.textContent = [
@@ -1713,6 +1882,9 @@
       renderQaChips();
       if (tagMgrDlg && tagMgrDlg.open) renderTagManager();
     },
+    onBackupInfo() {
+      renderBackupInfo();
+    },
   });
   getCatalogTags = () => ctrl.getTags();
 
@@ -1735,18 +1907,34 @@
       if (isMobile()) mobTab = "agenda";
       ctrl.setAgendaFilter(filter);
     };
+    // Việc quá hạn chỉ có một nơi: mục Quá hạn. Pill đưa tới đó thay vì lọc Agenda.
+    const goOverdue = () => {
+      if (isMobile()) mobTab = "agenda";
+      ctrl.renderAll();
+      const mod = $("overdueModule");
+      if (mod.hidden) return;
+      requestAnimationFrame(() => {
+        mod.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+        const target = mod.querySelector(".rescue-btn") || mod.querySelector("h2");
+        if (target) {
+          if (!target.matches("button")) target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+        }
+      });
+    };
     $("telemetry").replaceChildren(
       el("button", {
         type: "button",
+        id: "pillOverdue",
         class: "t-pill" + (sm.overdue ? " ov" : ""),
-        "aria-pressed": s.agendaFilter === "overdue" ? "true" : "false",
-        onclick: () => goAgenda("overdue"),
+        "aria-label": "Quá hạn: " + sm.overdue + " việc, tới mục Quá hạn",
+        onclick: () => goOverdue(),
       }, sm.overdue ? warnIcon(12) : null, "Quá hạn ", el("b", { text: String(sm.overdue) })),
       el("button", {
         type: "button",
         class: "t-pill",
-        "aria-pressed": s.agendaFilter === "todo" ? "true" : "false",
-        onclick: () => goAgenda("todo"),
+        "aria-pressed": s.agendaFilter === "soon" ? "true" : "false",
+        onclick: () => goAgenda("soon"),
       }, "7 ngày tới ", el("b", { text: String(sm.soon) })),
       el("button", {
         type: "button",
@@ -1758,7 +1946,9 @@
     $("gotoDate").value = s.sel;
     $("btnNew").hidden = s.readonly;
     $("btnImport").hidden = s.readonly;
-    $("btnReadonly").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("btnTags").hidden = s.readonly;
+    $("readonlyLbl").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("btnReadonly").setAttribute("aria-pressed", s.readonly ? "true" : "false");
     $("clearSearch").hidden = !s.searchQuery;
     const datalistTags = dedupeTagsByKey(ctrl.getTags().map(t => t.name).concat(DL.allTags(s.data)));
     $("tagList").replaceChildren(...datalistTags.map(t => el("option", { value: t })));
@@ -1777,7 +1967,7 @@
     badge.hidden = !sm.todo;
     badge.textContent = sm.todo > 99 ? "99+" : String(sm.todo);
     badge.classList.toggle("ov", sm.overdue > 0);
-    $("dockAgenda").setAttribute("aria-label", "Agenda, " + sm.todo + " việc cần làm" + (sm.overdue ? ", " + sm.overdue + " quá hạn" : ""));
+    $("dockAgenda").setAttribute("aria-label", "Danh sách việc, " + sm.todo + " việc cần làm" + (sm.overdue ? ", " + sm.overdue + " quá hạn" : ""));
     $("dockNew").hidden = s.readonly;
     $("mobDock").dataset.ro = s.readonly ? "1" : "0";
 
@@ -1944,7 +2134,7 @@
         onChange: v => { editDraft.time = v; },
         onClearErr: clearEditErr,
       });
-      return el("li", { class: "ditem ditem-edit" },
+      return el("li", { class: "ditem ditem-edit", "data-id": it.id },
         el("form", {
           class: "compact-form",
           style: "margin:0;",
@@ -2048,10 +2238,10 @@
           it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
         ) : null,
         !s.readonly ? el("div", { class: "dacts" },
-          !it.done ? el("button", { type: "button", class: "micro", text: "Mai", onclick: () => ctrl.rescheduleItem(it.id, "tomorrow") }) : null,
-          !it.done ? el("button", { type: "button", class: "micro", text: "+1 tuần", onclick: () => ctrl.rescheduleItem(it.id, "plus7") }) : null,
-          el("button", { type: "button", class: "micro", text: "Sửa", onclick: () => { editDraft = null; ctrl.startEdit(it.id, where); } }),
-          el("button", { type: "button", class: "micro del", text: "Xóa", onclick: () => ctrl.deleteItem(it.id) })
+          !it.done ? el("button", { type: "button", class: "micro", title: "Dời sang mai (M)", text: "Mai", onclick: () => ctrl.rescheduleItem(it.id, "tomorrow") }) : null,
+          !it.done ? el("button", { type: "button", class: "micro", title: "+1 tuần (W)", text: "+1 tuần", onclick: () => ctrl.rescheduleItem(it.id, "plus7") }) : null,
+          el("button", { type: "button", class: "micro", title: "Sửa (E)", text: "Sửa", onclick: () => { editDraft = null; ctrl.startEdit(it.id, where); } }),
+          el("button", { type: "button", class: "micro del", title: "Xóa (Del)", text: "Xóa", onclick: () => ctrl.deleteItem(it.id) })
         ) : null
       )
     );
@@ -2062,11 +2252,12 @@
     const ovMod = $("overdueModule");
     const ovList = ctrl.filteredAgenda("overdue");
     const rawOvCount = DL.agendaList(s.data, "overdue", s.T, s.NOW, "").length;
+    const hasSearch = !!s.searchQuery.trim();
     if (rawOvCount > 0) {
       ovMod.hidden = false;
       ovMod.replaceChildren(
         el("div", { class: "mod-head" },
-          el("h2", {}, warnIcon(14), "Quá hạn (" + rawOvCount + ")"),
+          el("h2", {}, warnIcon(14), hasSearch ? "Quá hạn (" + ovList.length + "/" + rawOvCount + ")" : "Quá hạn (" + rawOvCount + ")"),
           !s.readonly ? el("button", {
             type: "button",
             class: "rescue-btn",
@@ -2076,7 +2267,7 @@
         ),
         el("div", { class: "mod-body" },
           ovList.length
-            ? el("ul", { class: "dlist" }, ovList.map(it => renderDenseRow(it, "overdue", true)))
+            ? el("ul", { class: "dlist", "data-where": "overdue" }, ovList.map(it => renderDenseRow(it, "overdue", true)))
             : el("div", { class: "empty-box", text: "Không có việc quá hạn khớp bộ lọc." })
         )
       );
@@ -2087,26 +2278,31 @@
 
     const agMod = $("agendaModule");
     const tags = dedupeTagsByKey(DL.allTags(s.data));
+    // Không có tab Quá hạn: việc quá hạn đã nằm ở mục Quá hạn phía trên, Agenda không lặp lại.
     const FILTERS = [
-      ["todo", "Cần làm"],
-      ["overdue", "Quá hạn"],
-      ["open", "Mở"],
-      ["done", "Xong"],
+      ["soon", "7 ngày tới"],
+      ["upcoming", "Chưa xong"],
+      ["done", "Đã xong"],
     ];
     const agList = ctrl.filteredAgenda();
+    const EMPTY_AGENDA = {
+      soon: "Không có việc nào trong 7 ngày tới.",
+      upcoming: "Không còn việc nào chưa xong.",
+      done: "Chưa có việc nào xong.",
+    };
 
     agMod.replaceChildren(
       el("div", { class: "mod-head" },
-        el("h2", { text: "Agenda" }),
+        el("h2", { id: "agendaHeading", tabindex: "-1", text: "Danh sách việc" }),
         el("span", { class: "ag-count", text: agList.length + " mục" })
       ),
       el("div", { class: "mod-body" },
-        el("div", { class: "ag-filters", role: "group", "aria-label": "Bộ lọc Agenda" },
+        el("div", { class: "ag-filters", role: "group", "aria-label": "Bộ lọc danh sách việc" },
           FILTERS.map(([k, lbl]) => {
-            const cnt = DL.agendaList(s.data, k, s.T, s.NOW, s.agendaTag).length;
+            const cnt = ctrl.filteredAgenda(k).length;
             return el("button", {
               type: "button",
-              class: "ag-tab" + (k === "overdue" && cnt > 0 ? " ov-has" : ""),
+              class: "ag-tab",
               "aria-pressed": s.agendaFilter === k ? "true" : "false",
               onclick: () => ctrl.setAgendaFilter(k),
             }, el("span", { text: lbl }), el("span", { class: "ag-cnt", text: String(cnt) }));
@@ -2127,8 +2323,8 @@
             )
           : null,
         agList.length
-          ? el("ul", { class: "dlist" }, agList.map(it => renderDenseRow(it, "agenda", true)))
-          : el("div", { class: "empty-box", text: s.searchQuery ? "Không khớp \"" + s.searchQuery + "\"." : "Danh sách trống." })
+          ? el("ul", { class: "dlist", "data-where": "agenda" }, agList.map(it => renderDenseRow(it, "agenda", true)))
+          : el("div", { class: "empty-box", "data-where": "agenda", tabindex: "-1", text: s.searchQuery ? "Không khớp \"" + s.searchQuery + "\"." : (EMPTY_AGENDA[s.agendaFilter] || EMPTY_AGENDA.soon) })
       )
     );
   }
@@ -2156,8 +2352,8 @@
     const monthPrefix = s.view.y + "-" + DL.pad(s.view.m + 1);
     const monthCount = s.data.filter(it => it.date.startsWith(monthPrefix)).length;
     $("calModCount").textContent = isMobile()
-      ? monthCount + " deadline trong tháng" + (s.rangeMode ? "" : " · vuốt để đổi")
-      : monthCount + " deadline trong tháng";
+      ? monthCount + " việc trong tháng" + (s.rangeMode ? "" : " · vuốt để đổi")
+      : monthCount + " việc trong tháng";
     if (!mpEl.hidden) renderMonthPicker();
 
     const keys = [];
@@ -2208,7 +2404,7 @@
           class: cls.join(" "),
           "data-k": k,
           tabindex: k === focusKey ? "0" : "-1",
-          "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
+          "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : "") + (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
           "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
           "aria-current": k === s.T ? "date" : false,
           onclick: e => ctrl.select(k, e.shiftKey),
@@ -2219,8 +2415,7 @@
               info.overdue ? el("span", { class: "c-ov", text: "!" + info.overdue }) : null,
               !s.readonly ? el("span", {
                 class: "c-add",
-                role: "button",
-                tabindex: "-1",
+                "aria-hidden": "true",
                 "data-no-drag": "true",
                 title: "Thêm vào " + DL.fmtDM(k),
                 onclick: e => {
@@ -2252,7 +2447,7 @@
       class: "lg-btn",
       style: typeVars(t),
       "aria-pressed": DL.tagKey(s.agendaTag) === DL.tagKey(t) ? "true" : "false",
-      title: "Lọc Agenda theo #" + t,
+      title: "Lọc danh sách việc theo #" + t,
       onclick: () => {
         const next = DL.tagKey(s.agendaTag) === DL.tagKey(t) ? "" : t;
         if (next && isMobile()) mobTab = "agenda";
@@ -2292,7 +2487,7 @@
     $("calFoot").replaceChildren(
       legendEl,
       actions,
-      el("span", { class: "foot-hint", text: s.rangeMode ? "Đếm khoảng đang bật: chạm hoặc kéo để chọn ngày đầu và cuối." : "Kéo chuột qua các ô để đếm khoảng, hoặc Shift + bấm. Bấm một loại để lọc Agenda." }),
+      el("span", { class: "foot-hint", text: s.rangeMode ? "Đếm khoảng đang bật: chạm hoặc kéo để chọn ngày đầu và cuối." : "Kéo chuột qua các ô để đếm khoảng, hoặc Shift + bấm. Bấm một loại để lọc danh sách việc." }),
       footMob
     );
   }
@@ -2392,8 +2587,8 @@
         el("p", { class: "insp-meta", text: "Ngày thứ " + DL.dayOfYear(s.sel) + " · Tuần ISO " + DL.isoWeek(s.sel) }),
         form,
         dayList.length
-          ? el("ul", { class: "dlist" }, dayList.map(it => renderDenseRow(it, "day", false)))
-          : el("div", { class: "empty-box", text: "Chưa có deadline trong ngày này." })
+          ? el("ul", { class: "dlist", "data-where": "day" }, dayList.map(it => renderDenseRow(it, "day", false)))
+          : el("div", { class: "empty-box", "data-where": "day", tabindex: "-1", text: "Chưa có deadline trong ngày này." })
       )
     );
   }
@@ -2413,12 +2608,12 @@
       const sorted = DL.sortAgenda(list);
       rangeContent = el("div", {},
         el("div", { class: "range-readout" },
-          el("strong", { text: n + " ngày · " + (w ? w + " tuần " : "") + (d || !w ? d + " ngày" : "").trim() }),
+          el("strong", { text: n + " ngày · " + [w ? w + " tuần" : "", d || !w ? d + " ngày" : ""].filter(Boolean).join(" ") }),
           el("span", { text: (n + 1) + " ngày tính cả hai đầu · " + DL.fmt(r[0]) + " đến " + DL.fmt(r[1]) })
         ),
         sorted.length
-          ? el("ul", { class: "dlist", style: "max-height:240px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
-          : el("div", { class: "empty-box", text: "Không có deadline trong khoảng này." })
+          ? el("ul", { class: "dlist", "data-where": "range", style: "max-height:240px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
+          : el("div", { class: "empty-box", "data-where": "range", tabindex: "-1", text: "Không có deadline trong khoảng này." })
       );
     } else {
       rangeContent = el("div", { class: "empty-box", text: "Kéo chuột qua các ô lịch để đếm nhanh số ngày, số tuần và liệt kê deadline trong khoảng." });
@@ -2563,6 +2758,11 @@
   renderQaChips();
 
   let suppressQaRestoreFocus = false;
+  function syncQaViewport() {
+    if (!window.visualViewport) return;
+    const kb = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height));
+    qaDlg.style.setProperty("--kb-inset", kb + "px");
+  }
   function openQuickAdd(reopening = false) {
     const s = ctrl.getState();
     if (s.readonly || qaDlg.open) return;
@@ -2578,6 +2778,8 @@
     renderQaChips();
     qaErr.hidden = true;
     qaDlg.showModal();
+    syncQaViewport();
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", syncQaViewport);
     if (reopening) qaTag.focus();
     else $("qaTitle").focus();
   }
@@ -2618,6 +2820,8 @@
     if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) qaDlg.close();
   });
   qaDlg.addEventListener("close", () => {
+    if (window.visualViewport) window.visualViewport.removeEventListener("resize", syncQaViewport);
+    qaDlg.style.setProperty("--kb-inset", "0px");
     if (suppressQaRestoreFocus) {
       suppressQaRestoreFocus = false;
       return;
@@ -3022,14 +3226,18 @@
     const selFallback = tagMgrReturnSelector;
     tagMgrReturnEl = null;
     tagMgrReturnSelector = null;
-    if (elTarget && elTarget.isConnected && elTarget.getClientRects().length > 0) {
+    const isTagTargetVis = el => !!el && el.isConnected && el.getClientRects().length > 0
+      && (!el.checkVisibility || el.checkVisibility())
+      && !(toolsPop.contains(el) && el !== $("toolsSummary") && !toolsPop.open);
+    if (isTagTargetVis(elTarget)) {
       elTarget.focus();
       return;
     }
-    for (const sel of [selFallback, "#btnManageTags", "#mobBtnTags", "#btnNew", "#dockTools"]) {
+    const fromToolsPop = !!(elTarget && toolsPop.contains(elTarget));
+    for (const sel of [selFallback, fromToolsPop ? "#toolsSummary" : null, "#btnManageTags", "#mobBtnTags", "#btnNew", "#dockTools"]) {
       if (!sel) continue;
       const node = document.querySelector(sel);
-      if (node && node.getClientRects().length > 0) {
+      if (isTagTargetVis(node)) {
         node.focus();
         return;
       }
@@ -3398,15 +3606,21 @@
     const s = ctrl.getState();
     const b = ctrl.backupInfo();
     let txt;
+    let stale = false;
     if (s.readonly) txt = "Đang ở chế độ chỉ xem: dữ liệu không được lưu trên máy này.";
     else {
       const days = b.lastBackupAt ? Math.floor((Date.now() - b.lastBackupAt) / 864e5) : null;
+      stale = s.items.length > 0 && (days === null || days >= 14);
       txt = "Sao lưu lần cuối: " + (days === null ? "chưa có" : days === 0 ? "hôm nay" : days + " ngày trước") + ".";
       if (b.persisted === true) txt += " Trình duyệt đã cấp lưu trữ bền.";
       else if (b.persisted === false) txt += " Trình duyệt có thể tự xóa dữ liệu nếu lâu không mở: nên sao lưu định kỳ.";
     }
-    $("backupInfo").textContent = txt;
-    $("mobBackupInfo").textContent = txt;
+    if (stale && b.persisted !== false) txt += " Xuất JSON để giữ một bản an toàn.";
+    for (const id of ["backupInfo", "mobBackupInfo"]) {
+      const node = $(id);
+      node.textContent = txt;
+      node.classList.toggle("stale", stale);
+    }
   }
 
   function render() {
@@ -3442,6 +3656,7 @@
   $("btnExportIcs").addEventListener("click", () => { closeTools(false); ctrl.exportICS(); });
   $("btnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
   $("btnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
+  $("btnTags").addEventListener("click", () => openTagManager($("btnTags")));
 
   $("globalSearch").addEventListener("input", e => {
     if (isMobile() && e.target.value.trim()) mobTab = "agenda";
@@ -3550,7 +3765,19 @@
   }, true);
 
   ctrl.bindShortcuts({
-    focusAdd,
+    focusAdd: () => {
+      const cell = document.activeElement && document.activeElement.closest
+        ? document.activeElement.closest("#grid .cell[data-k]")
+        : null;
+      if (cell && cell.dataset.k) {
+        const st = ctrl.getState();
+        if (!st.readonly && !st.rangeMode && cell.dataset.k !== st.sel) {
+          ctrl.select(cell.dataset.k, false);
+        }
+      }
+      focusAdd();
+    },
+    startEdit: (id, where) => { editDraft = null; ctrl.startEdit(id, where); },
     goToday: () => ctrl.goToday(),
     focusSearch,
     prevMonth: () => { closeMonthPicker(false); stepMonth(-1); },
@@ -3567,6 +3794,8 @@
         isSearchOpen = false;
         if (inInput && active.blur) active.blur();
         renderCmdBar();
+        const btn = $("btnMobSearch");
+        if (btn && !btn.hidden) btn.focus();
         return;
       }
       if (inInput && active.blur) active.blur();
@@ -3599,6 +3828,9 @@
     syncThemeUI();
     render();
     if (tagMgrDlg && tagMgrDlg.open) renderTagManager();
+    // Hộp Lên lại kế hoạch: chỉ tô lại màu nhãn, giữ nguyên focus và ngày đang chọn.
+    if (rpDlg.open) rpDlg.querySelectorAll("[data-rp-tag]").forEach(n => { n.style.cssText = typeVars(n.dataset.rpTag); });
+    if (qaDlg && qaDlg.open) renderQaChips();
   }
   function setTheme(v) {
     if (v !== "auto" && v !== "light" && v !== "dark") return;
@@ -3688,14 +3920,15 @@
     custom.addEventListener("input", syncCustom);
     syncCustom();
 
-    $("replanBody").replaceChildren(
-      el("div", { class: "rp-item", style: it.tag ? typeVars(it.tag) : null },
+    // replaceChildren() in null thành chữ "null", nên lọc bỏ phần tử vắng mặt trước khi gắn.
+    $("replanBody").replaceChildren(...[
+      el("div", { class: "rp-item", style: it.tag ? typeVars(it.tag) : null, "data-rp-tag": it.tag || null },
         el("p", { class: "rp-title", text: it.title }),
         el("p", { class: "rp-meta" },
           el("span", { text: "Hạn cũ: " + DL.longFmt(it.date) + (it.time ? " · " + it.time : "") }),
           el("span", { class: "rp-late", text: late > 0 ? "đã qua " + late + " ngày" : "đã qua giờ" }),
           it.priority === "urgent" ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
-          it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
+          it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), "data-rp-tag": it.tag, text: "#" + it.tag }) : null
         )
       ),
       el("p", { class: "rp-q", text: "Bạn sẽ làm việc này vào ngày nào?" }),
@@ -3709,22 +3942,64 @@
         el("button", { type: "button", class: "cbtn", text: "Không làm nữa", onclick: () => rpAct("drop") }),
         el("button", { type: "button", class: "cbtn", text: "Để sau", onclick: () => rpAct("skip") })
       ),
-      left > 1
-        ? el("button", { type: "button", class: "rp-rest", text: "Dời cả " + left + " việc còn lại sang hôm nay", onclick: rpMoveRestToday })
-        : null
-    );
+      ...(() => {
+        const restIds = new Set();
+        for (let i = rp.idx; i < rp.queue.length; i++) {
+          const r = s.items.find(x => x.id === rp.queue[i]);
+          if (r && !r.done) restIds.add(r.id);
+        }
+        const restCount = restIds.size;
+        if (restCount <= 1) return [];
+        const todayAfterMove = DL.openLoad(s.items, s.T, restIds) + restCount;
+        const suffix = todayAfterMove >= DL.DAY_LOAD_HEAVY ? " · hôm nay sẽ có " + todayAfterMove + " việc" : "";
+        return [el("button", { type: "button", class: "rp-rest", text: "Dời cả " + restCount + " việc còn lại sang hôm nay" + suffix, onclick: rpMoveRestToday })];
+      })(),
+    ].filter(Boolean));
     if (focusFirst) {
       const first = $("replanBody").querySelector(".rp-opt");
       if (first) first.focus();
     }
   }
 
+  let rpTrigger = null;
+  function isFocusVis(el) {
+    return !!el && el.isConnected && (el.offsetParent !== null || el.getClientRects().length > 0)
+      && (!el.checkVisibility || el.checkVisibility());
+  }
+  function restoreReplanFocus() {
+    const t = rpTrigger;
+    rpTrigger = null;
+    if (isFocusVis(t)) {
+      t.focus();
+      return;
+    }
+    // Sau endReplan(), renderLeftRail() thay nút .rescue-btn mới nếu vẫn còn việc quá hạn
+    if (t && t.classList && t.classList.contains("rescue-btn")) {
+      const fresh = document.querySelector("#overdueModule .rescue-btn");
+      if (isFocusVis(fresh)) {
+        fresh.focus();
+        return;
+      }
+    }
+    const ovPill = $("pillOverdue");
+    if (isFocusVis(ovPill)) {
+      ovPill.focus();
+      return;
+    }
+    const agHead = document.querySelector("#agendaModule h2");
+    if (isFocusVis(agHead)) {
+      if (!agHead.hasAttribute("tabindex")) agHead.tabIndex = -1;
+      agHead.focus();
+    }
+  }
   function openReplan(trigger) {
     if (ctrl.getState().readonly || rpDlg.open) return;
     rp.queue = ctrl.beginReplan();
     rp.idx = 0;
     if (!rp.queue.length) { ctrl.endReplan(); return; }
-    captureFocus();
+    rpTrigger = trigger instanceof HTMLElement
+      ? trigger
+      : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     if (trigger && trigger.blur) trigger.blur();
     renderReplan(false);
     rpDlg.showModal();
@@ -3734,7 +4009,7 @@
   $("replanClose").addEventListener("click", () => rpDlg.close());
   rpDlg.addEventListener("close", () => {
     ctrl.endReplan();
-    restoreDialogFocus();
+    restoreReplanFocus();
   });
   rpDlg.addEventListener("keydown", e => {
     if (e.target.matches && e.target.matches("input, textarea, select")) return;

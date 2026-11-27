@@ -42,11 +42,12 @@
             <input type="date" id="gotoDate">
           </label>
           <button type="button" class="tm-item" id="btnInstall" hidden>Cài thành ứng dụng</button>
-          <button type="button" class="tm-item" id="btnShare">Chia sẻ</button>
-          <button type="button" class="tm-item" id="btnExport">Xuất JSON (sao lưu)</button>
+          <button type="button" class="tm-item" id="btnTags">Quản lý nhãn</button>
+          <button type="button" class="tm-item" id="btnShare">Chia sẻ link chỉ xem</button>
+          <button type="button" class="tm-item" id="btnExport">Sao lưu (xuất JSON)</button>
           <button type="button" class="tm-item" id="btnExportIcs">Xuất ra app Lịch (.ics)</button>
           <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
-          <button type="button" class="tm-item" id="btnReadonly">Chỉ xem</button>
+          <button type="button" class="tm-item" id="btnReadonly" aria-pressed="false">Chỉ xem</button>
           <span class="tm-sub">Giao diện</span>
           <div class="theme-seg" role="group" aria-label="Giao diện">
             <button type="button" data-theme-val="auto" aria-pressed="true">Tự động</button>
@@ -65,7 +66,7 @@
 
 
   <main class="bento" id="bento">
-    <aside class="rail rail-left" aria-label="Việc quá hạn và Agenda">
+    <aside class="rail rail-left" aria-label="Việc quá hạn và danh sách việc">
       <section class="mod alert" id="overdueModule" hidden></section>
       <section class="mod" id="agendaModule"></section>
     </aside>
@@ -103,9 +104,9 @@
             <button type="button" class="cbtn" id="mobBtnGoto">Đi tới</button>
           </div>
           <div class="mt-list">
-            <button type="button" class="mt-item" id="mobBtnInstall" hidden>Cài lên Màn hình chính</button>
+            <button type="button" class="mt-item" id="mobBtnInstall" hidden>Cài thành ứng dụng</button>
             <button type="button" class="mt-item" id="mobBtnTags">Quản lý nhãn</button>
-            <button type="button" class="mt-item" id="mobBtnShare">Tạo link chia sẻ</button>
+            <button type="button" class="mt-item" id="mobBtnShare">Chia sẻ link chỉ xem</button>
             <button type="button" class="mt-item" id="mobBtnExport">Sao lưu (xuất JSON)</button>
             <button type="button" class="mt-item" id="mobBtnExportIcs">Xuất ra app Lịch (.ics)</button>
             <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
@@ -131,6 +132,7 @@
     <div class="mstrip-grid" id="mstripGrid"></div>
   </section>
 
+  <p class="kbd-hint" id="kbdHint">Phím tắt: [ ] đổi tháng · N thêm · T hôm nay · / tìm kiếm · Ctrl/⌘ Z hoàn tác · kéo chuột qua lưới để đếm khoảng · trên một việc: X xong, M mai, W +1 tuần, E sửa, Del xóa.</p>
   <div class="statusbar" id="statusBar" role="status" aria-live="polite"></div>
   <div id="monthPicker" class="mp-pop" role="dialog" aria-label="Chọn tháng và năm" hidden>
     <div class="mp-head">
@@ -147,7 +149,7 @@
 
 <nav class="mob-dock" id="mobDock" aria-label="Điều hướng di động">
   <button type="button" class="dock-btn" id="dockCal" aria-pressed="true"><span class="dock-ico" id="dockCalIco"></span><span>Lịch</span></button>
-  <button type="button" class="dock-btn" id="dockAgenda" aria-pressed="false"><span class="dock-ico" id="dockAgendaIco"><span class="dock-badge" id="dockAgendaBadge" hidden></span></span><span>Agenda</span></button>
+  <button type="button" class="dock-btn" id="dockAgenda" aria-pressed="false"><span class="dock-ico" id="dockAgendaIco"><span class="dock-badge" id="dockAgendaBadge" hidden></span></span><span>Việc</span></button>
   <button type="button" class="dock-new" id="dockNew"><span>Mới</span></button>
   <button type="button" class="dock-btn" id="dockTools" aria-pressed="false"><span class="dock-ico" id="dockToolsIco"></span><span>Công cụ</span></button>
 </nav>
@@ -205,7 +207,7 @@
     <p id="importSkip" class="warn" hidden></p>
     <div class="dlg-actions">
       <button type="submit" value="merge" id="importMerge" class="cbtn cbtn-pri">Gộp</button>
-      <button type="submit" value="replace" class="cbtn">Thay thế toàn bộ</button>
+      <button type="submit" value="replace" id="importReplace" class="cbtn">Thay thế toàn bộ</button>
       <button type="submit" value="cancel" class="cbtn">Hủy</button>
     </div>
   </form>
@@ -240,7 +242,7 @@
 <dialog id="confirmDialog" aria-labelledby="confirmTitle">
   <form method="dialog" class="dlg">
     <h2 id="confirmTitle">Xác nhận</h2>
-    <p>Có thể khôi phục bằng nút Hoàn tác sau khi xóa.</p>
+    <p>Sau khi xóa, nút Hoàn tác hiện ở cuối màn hình để khôi phục (hoặc bấm Ctrl/⌘ Z).</p>
     <div class="dlg-actions">
       <button type="submit" value="ok" id="confirmOk" class="cbtn cbtn-red">Xóa</button>
       <button type="submit" value="cancel" class="cbtn">Hủy</button>
