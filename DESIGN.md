@@ -102,7 +102,7 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
 ### Semantic Status
 - **Xanh điều phối** (`#1F6FC5`, nền `#EEF6FF`, viền `#CFE4FA`): ngày đang chọn, khoảng ngày, focus ring, nút CTA chính (`+ Deadline`, `Mới`, `Lưu`, `Gộp`).
 - **Đỏ hôm nay** (`#C7433D`): viên tròn số ngày hôm nay trên lưới và chấm chỉ báo tháng hiện tại trên dải 12 tháng.
-- **Đỏ quá hạn** (`#B83A35`, nền `#FDF2F2`, viền `#F2B8B5`): thẻ cảnh báo quá hạn, nút `Dời hết sang hôm nay`, badge `!N`, dòng quá hạn, banner lỗi.
+- **Đỏ quá hạn** (`#B83A35`, nền `#FDF2F2`, viền `#F2B8B5`): thẻ cảnh báo quá hạn, viền nút `Lên lại kế hoạch` (nút nền trắng, chữ thường, không báo động), badge `!N`, dòng quá hạn, banner lỗi.
 - **Hổ phách Gấp** (`#A65A0B`, nền `#FDF6EC`, viền `#F1DDBF`): nhãn `Gấp` cho deadline ưu tiên cao chưa hoàn thành và cảnh báo link chia sẻ.
 - **Xanh ngọc Hoàn thành** (`#0D6E60`, nền `#ECF7F3`): chỉ số `Đã xong` và dấu tích hoàn thành.
 

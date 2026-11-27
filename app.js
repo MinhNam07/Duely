@@ -949,6 +949,59 @@
       renderAll();
     }
 
+    // ---- Phiên "Lên lại kế hoạch": xử lý từng việc quá hạn, một lần Hoàn tác cho cả phiên ----
+    let replanSession = null;
+    function beginReplan() {
+      if (readonly) return [];
+      T = DL.getTodayKey();
+      NOW = DL.getNowHHMM();
+      replanSession = { snapshot: snapshotItems(), tagsSnapshot: snapshotTags(), moved: 0, done: 0, dropped: 0, skipped: 0 };
+      return DL.sortAgenda(items.filter(it => DL.isOverdue(it, T, NOW))).map(it => it.id);
+    }
+    function replanStep(id, action, date) {
+      if (readonly || !replanSession) return false;
+      const i = items.findIndex(x => x.id === id);
+      if (i < 0) return false;
+      T = DL.getTodayKey();
+      NOW = DL.getNowHHMM();
+      const now = Date.now();
+      if (action === "move") {
+        if (!DL.validKey(date)) return false;
+        items[i] = DL.replanTo(items[i], date, T, NOW, now);
+        replanSession.moved++;
+      } else if (action === "done") {
+        items[i] = { ...items[i], done: true, doneAt: now, updatedAt: now };
+        replanSession.done++;
+      } else if (action === "drop") {
+        items = items.filter(x => x.id !== id);
+        replanSession.dropped++;
+      } else {
+        replanSession.skipped++;
+        return true;
+      }
+      lastUndo = null;
+      return save();
+    }
+    function endReplan() {
+      const s = replanSession;
+      replanSession = null;
+      if (!s) return;
+      const changed = s.moved + s.done + s.dropped;
+      if (changed) {
+        lastUndo = { itemsSnapshot: s.snapshot, tagsSnapshot: s.tagsSnapshot, label: "lên lại kế hoạch" };
+        const parts = [
+          s.moved ? s.moved + " dời ngày" : "",
+          s.done ? s.done + " đã xong" : "",
+          s.dropped ? s.dropped + " bỏ" : "",
+          s.skipped ? s.skipped + " để sau" : "",
+        ].filter(Boolean);
+        say("Đã lên lại kế hoạch: " + parts.join(" · ") + ".", false, true);
+      } else if (s.skipped) {
+        say("Đã để lại " + s.skipped + " việc. Lúc nào rảnh thì lên lại kế hoạch cũng được.");
+      }
+      renderAll();
+    }
+
     function rescheduleAllOverdueToday() {
       if (readonly) return;
       T = DL.getTodayKey();
@@ -1527,6 +1580,9 @@
       saveEdit,
       rescheduleItem,
       rescheduleAllOverdueToday,
+      beginReplan,
+      replanStep,
+      endReplan,
       undoLast,
       exportJSON,
       exportICS,
@@ -2014,8 +2070,8 @@
           !s.readonly ? el("button", {
             type: "button",
             class: "rescue-btn",
-            text: "Dời hết sang hôm nay",
-            onclick: () => ctrl.rescheduleAllOverdueToday(),
+            text: "Lên lại kế hoạch",
+            onclick: e => openReplan(e.currentTarget),
           }) : null
         ),
         el("div", { class: "mod-body" },
@@ -3564,6 +3620,131 @@
     setTheme(e.newValue === "light" || e.newValue === "dark" ? e.newValue : "auto");
   });
   syncThemeUI();
+
+  // ---- Lên lại kế hoạch: từng việc quá hạn → một ngày cụ thể, kèm số việc đang có ở ngày đó ----
+  const rpDlg = $("replanDialog");
+  const rp = { queue: [], idx: 0 };
+  $("replanClose").append(svgIcon("close", 16));
+
+  function rpCurrent() {
+    const items = ctrl.getState().items;
+    while (rp.idx < rp.queue.length) {
+      const it = items.find(x => x.id === rp.queue[rp.idx]);
+      if (it && !it.done) return it;
+      rp.idx++;
+    }
+    return null;
+  }
+  function rpLoadText(n) {
+    if (n === 0) return "Chưa có việc";
+    return n + " việc" + (n >= DL.DAY_LOAD_HEAVY ? " · đã nhiều" : "");
+  }
+  function rpAct(action, date) {
+    const it = rpCurrent();
+    if (!it) return;
+    ctrl.replanStep(it.id, action, date);
+    rp.idx++;
+    renderReplan(true);
+  }
+  function rpMoveRestToday() {
+    const s = ctrl.getState();
+    for (; rp.idx < rp.queue.length; rp.idx++) {
+      const it = s.items.find(x => x.id === rp.queue[rp.idx]);
+      if (it && !it.done) ctrl.replanStep(it.id, "move", s.T);
+    }
+    renderReplan(true);
+  }
+
+  function renderReplan(focusFirst) {
+    const it = rpCurrent();
+    if (!it) {
+      if (rpDlg.open) rpDlg.close();
+      return;
+    }
+    const s = ctrl.getState();
+    const total = rp.queue.length;
+    const left = total - rp.idx;
+    $("replanProgress").textContent = "Việc " + (rp.idx + 1) + "/" + total + " · chọn một ngày cụ thể, không cần dồn hết vào hôm nay.";
+    const self = new Set([it.id]);
+    const late = -DL.diff(s.T, it.date);
+    const opts = DL.replanOptions(s.T).map((o, i) => {
+      const n = DL.openLoad(s.items, o.date, self);
+      return el("button", {
+        type: "button",
+        class: "rp-opt" + (n >= DL.DAY_LOAD_HEAVY ? " heavy" : ""),
+        "aria-keyshortcuts": String(i + 1),
+        onclick: () => rpAct("move", o.date),
+      },
+        el("span", { class: "rp-opt-top" }, el("strong", { text: o.label }), el("kbd", { text: String(i + 1) })),
+        el("span", { class: "rp-opt-date", text: DL.shortDow(o.date) + " " + DL.fmtDM(o.date) }),
+        el("span", { class: "rp-opt-load", text: rpLoadText(n) })
+      );
+    });
+    const custom = el("input", { type: "date", id: "rpDate", min: s.T, value: DL.addDays(s.T, 2), "aria-label": "Chọn ngày khác" });
+    const customLoad = el("span", { class: "rp-custom-load" });
+    const syncCustom = () => {
+      customLoad.textContent = DL.validKey(custom.value) ? rpLoadText(DL.openLoad(s.items, custom.value, self)) : "";
+    };
+    custom.addEventListener("input", syncCustom);
+    syncCustom();
+
+    $("replanBody").replaceChildren(
+      el("div", { class: "rp-item", style: it.tag ? typeVars(it.tag) : null },
+        el("p", { class: "rp-title", text: it.title }),
+        el("p", { class: "rp-meta" },
+          el("span", { text: "Hạn cũ: " + DL.longFmt(it.date) + (it.time ? " · " + it.time : "") }),
+          el("span", { class: "rp-late", text: late > 0 ? "đã qua " + late + " ngày" : "đã qua giờ" }),
+          it.priority === "urgent" ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
+          it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
+        )
+      ),
+      el("p", { class: "rp-q", text: "Bạn sẽ làm việc này vào ngày nào?" }),
+      el("div", { class: "rp-opts" }, opts),
+      el("form", {
+        class: "rp-custom",
+        onsubmit: e => { e.preventDefault(); if (DL.validKey(custom.value)) rpAct("move", custom.value); },
+      }, custom, customLoad, el("button", { type: "submit", class: "cbtn", text: "Dời tới ngày này" })),
+      el("div", { class: "rp-alt" },
+        el("button", { type: "button", class: "cbtn", onclick: () => rpAct("done") }, svgIcon("check", 14), "Đã xong rồi"),
+        el("button", { type: "button", class: "cbtn", text: "Không làm nữa", onclick: () => rpAct("drop") }),
+        el("button", { type: "button", class: "cbtn", text: "Để sau", onclick: () => rpAct("skip") })
+      ),
+      left > 1
+        ? el("button", { type: "button", class: "rp-rest", text: "Dời cả " + left + " việc còn lại sang hôm nay", onclick: rpMoveRestToday })
+        : null
+    );
+    if (focusFirst) {
+      const first = $("replanBody").querySelector(".rp-opt");
+      if (first) first.focus();
+    }
+  }
+
+  function openReplan(trigger) {
+    if (ctrl.getState().readonly || rpDlg.open) return;
+    rp.queue = ctrl.beginReplan();
+    rp.idx = 0;
+    if (!rp.queue.length) { ctrl.endReplan(); return; }
+    captureFocus();
+    if (trigger && trigger.blur) trigger.blur();
+    renderReplan(false);
+    rpDlg.showModal();
+    const first = $("replanBody").querySelector(".rp-opt");
+    if (first) first.focus();
+  }
+  $("replanClose").addEventListener("click", () => rpDlg.close());
+  rpDlg.addEventListener("close", () => {
+    ctrl.endReplan();
+    restoreDialogFocus();
+  });
+  rpDlg.addEventListener("keydown", e => {
+    if (e.target.matches && e.target.matches("input, textarea, select")) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= 4) {
+      const btn = $("replanBody").querySelectorAll(".rp-opt")[n - 1];
+      if (btn) { e.preventDefault(); btn.click(); }
+    }
+  });
 
   // ---- Cài đặt PWA: prompt của Chromium hoặc hướng dẫn thủ công trên iOS ----
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -14,7 +14,7 @@
 - Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày đến hạn, giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn.
 - **Bộ chọn giờ đồng hồ 24h**: mặt đồng hồ 2 vòng (01–12 vòng ngoài, 13–23 & 00 vòng trong), chọn giờ tự chuyển sang phút, kèm các mốc gợi ý nhanh (`09:00`, `12:00`, `17:00`, `21:00`, `23:59`).
 - **Quá hạn & Agenda**:
-  - Tự động phát hiện việc quá hạn (`QUÁ N NGÀY`, `QUÁ GIỜ`, `HÔM NAY`, `CÒN N NGÀY`) và hỗ trợ nút `Dời hết sang hôm nay`.
+  - Tự động phát hiện việc quá hạn (`QUÁ N NGÀY`, `QUÁ GIỜ`, `HÔM NAY`, `CÒN N NGÀY`) và nút `Lên lại kế hoạch`: hộp thoại đi qua từng việc quá hạn, gợi ý ngày cụ thể (`Hôm nay` / `Ngày mai` / `Đầu tuần sau` / `+1 tuần` / chọn ngày, phím tắt `1`–`4`) kèm số việc đang có ở ngày đó (cảnh báo nhẹ "đã nhiều" từ 5 việc), hoặc `Đã xong rồi` / `Không làm nữa` / `Để sau`; cả phiên hoàn tác được một lần. Lựa chọn phụ "Dời cả N việc còn lại sang hôm nay" vẫn có.
   - Bộ lọc Agenda: `Cần làm` (quá hạn + 7 ngày tới), `Quá hạn`, `Mở`, `Xong`, lọc theo nhãn và tìm kiếm toàn cục (`/`).
   - Hỗ trợ `Hoàn tác` (Undo) cho thao tác sửa/xóa gần nhất và `Dọn đã xong`.
 
@@ -42,7 +42,7 @@
 - **Trên điện thoại**, Xuất JSON và `.ics` mở bảng chia sẻ của hệ thống (gửi qua Zalo, AirDrop, Lưu vào Tệp) thay vì tải xuống.
 - **Cài đặt**: mục "Cài lên Màn hình chính" (hướng dẫn từng bước trên iPhone/iPad, hoặc hộp thoại cài của Chrome/Edge). Manifest có shortcut `Thêm deadline` / `Hôm nay` (`?action=new|today`) và `share_target` để chia sẻ văn bản/link từ app khác vào ô thêm việc (Android).
 - **Giao diện Sáng / Tối / Tự động** trong Công cụ; chế độ tối dùng bảng màu "giấy đêm" đạt WCAG AA, màu nhãn tùy chỉnh được tính lại cho nền tối.
-- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v8`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
+- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v9`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
 
 ## Cấu trúc mã nguồn
 

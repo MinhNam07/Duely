@@ -218,6 +218,31 @@
   }
   const allTags = items => [...new Set(items.map(it => it.tag).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
 
+  // ---------- Lên lại kế hoạch (việc quá hạn) ----------
+  const DAY_LOAD_HEAVY = 5;
+  // Số việc chưa xong đang nằm ở ngày k (bỏ qua các id trong `except`, vd. chính việc đang dời).
+  function openLoad(items, k, except) {
+    let n = 0;
+    for (const it of items) if (!it.done && it.date === k && !(except && except.has(it.id))) n++;
+    return n;
+  }
+  // Các mốc gợi ý khi chọn ngày mới: hôm nay, ngày mai, thứ Hai tới (luôn sau hôm nay), +1 tuần.
+  function replanOptions(today) {
+    const dow = parse(today).getDay();
+    const toMon = ((8 - dow) % 7) || 7;
+    return [
+      { key: "today", label: "Hôm nay", date: today },
+      { key: "tomorrow", label: "Ngày mai", date: addDays(today, 1) },
+      { key: "monday", label: "Đầu tuần sau", date: addDays(today, toMon) },
+      { key: "week", label: "+1 tuần", date: addDays(today, 7) },
+    ];
+  }
+  // Dời sang ngày mới: giữ giờ, trừ khi dời về hôm nay mà giờ đã qua.
+  function replanTo(item, date, today, nowHHMM, now = Date.now()) {
+    const time = item.time && date === today && item.time < nowHHMM ? null : item.time;
+    return { ...item, date, time, done: false, doneAt: null, updatedAt: now };
+  }
+
   // ---------- bia mộ (tombstone) cho mục đã xóa ----------
   // tombs = { [id]: thời điểm xóa (epoch ms) }. Dùng để phép gộp biết mục đã bị xóa ở máy khác,
   // thay vì "hồi sinh" nó từ file cũ. Giữ TOMB_TTL ngày, tối đa MAX_TOMBS mục mới nhất.
@@ -385,7 +410,7 @@
     genId, normalizeTagName, tagKey, normalizeHex, validHex, cleanItem, cleanV2, cleanTags, migrateV1, parseImport,
     isOverdue, badge, dayInfo, barSpec,
     sortDay, sortAgenda, sortDone, agendaList, summary, allTags,
-    TOMB_TTL, MAX_TOMBS, cleanTombs, mergeTombs, trackDeletes, dupKey, mergeItems, toICS, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,
+    DAY_LOAD_HEAVY, openLoad, replanOptions, replanTo, TOMB_TTL, MAX_TOMBS, cleanTombs, mergeTombs, trackDeletes, dupKey, mergeItems, toICS, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,
   };
   if (typeof window !== "undefined") window.DL = DL;
   if (typeof module !== "undefined" && module.exports) module.exports = DL;

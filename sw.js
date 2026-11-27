@@ -1,5 +1,5 @@
 /* Lịch Deadline — Service Worker: precache + network-first, chạy offline. */
-const CACHE = "deadline-v8";
+const CACHE = "deadline-v9";
 const PRECACHE = ["./", "./index.html", "./styles.css", "./logic.js", "./app.js", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", event => {

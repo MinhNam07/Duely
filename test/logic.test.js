@@ -220,3 +220,19 @@ test("toICS: VEVENT, VALARM, escape, gấp dòng, bỏ mục đã xong", () => {
   const unfolded = long.replace(/\r\n /g, "");
   assert.ok(unfolded.includes("SUMMARY:" + "Dài ".repeat(60).trimEnd()) || unfolded.includes("SUMMARY:" + "Dài ".repeat(60)));
 });
+
+test("lên lại kế hoạch: replanOptions, openLoad, replanTo", () => {
+  // 2026-11-27 là Thứ Sáu → thứ Hai tới là 30/11
+  assert.deepEqual(DL.replanOptions("2026-11-27").map(o => o.date), ["2026-11-27", "2026-11-28", "2026-11-30", "2026-12-04"]);
+  // Hôm nay là thứ Hai → "Đầu tuần sau" là thứ Hai kế tiếp, không phải hôm nay
+  assert.equal(DL.replanOptions("2026-11-30")[2].date, "2026-12-07");
+  assert.equal(DL.replanOptions("2026-11-29")[2].date, "2026-11-30", "Chủ nhật → mai là thứ Hai");
+  const list = [item({ id: "a" }), item({ id: "b" }), item({ id: "c", done: true }), item({ id: "d", date: "2026-11-28" })];
+  assert.equal(DL.openLoad(list, "2026-11-27"), 2);
+  assert.equal(DL.openLoad(list, "2026-11-27", new Set(["a"])), 1);
+  const past = item({ date: "2026-11-20", time: "08:00", done: false });
+  assert.equal(DL.replanTo(past, "2026-11-27", "2026-11-27", "09:00", 5).time, null, "giờ đã qua hôm nay → bỏ giờ");
+  assert.equal(DL.replanTo(past, "2026-11-28", "2026-11-27", "09:00", 5).time, "08:00");
+  const r = DL.replanTo(item({ time: "17:00" }), "2026-11-27", "2026-11-27", "09:00", 5);
+  assert.deepEqual([r.time, r.updatedAt, r.done], ["17:00", 5, false]);
+});
