@@ -13,7 +13,6 @@
       if (v === false || v == null) continue;
       if (a === "class") node.className = v;
       else if (a === "text") node.textContent = v;
-      else if (a === "html") node.innerHTML = v;
       else if (a.startsWith("on")) node.addEventListener(a.slice(2), v);
       else node.setAttribute(a, v === true ? "" : String(v));
     }

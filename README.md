@@ -1,0 +1,73 @@
+# Lịch Deadline
+
+Ứng dụng web tĩnh (Static Web + PWA) theo dõi deadline cá nhân theo giao diện **Điều Phối · Calm Workspace**. Không cần backend, không thư viện ngoài, không bước build; chạy offline qua Service Worker và lưu dữ liệu cục bộ trên trình duyệt.
+
+## Tính năng chính
+
+### 1. Lịch tháng & Điều hướng nhanh
+- Lưới lịch tháng tiếng Việt (tuần bắt đầu từ Chủ nhật) hiển thị số lượng việc và các dòng deadline trực tiếp trên ô ngày.
+- Điều hướng tháng ngay đầu lịch (`‹ Tháng trước`, popover chọn nhanh Tháng/Năm, `Tháng sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
+- Dải mật độ 12 tháng giúp quan sát phân bổ deadline theo từng ngày trong năm.
+- Đếm khoảng ngày: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch để đếm số ngày, số tuần và lọc việc trong khoảng.
+
+### 2. Quản lý Deadline (v2)
+- Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày đến hạn, giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn.
+- **Bộ chọn giờ đồng hồ 24h**: mặt đồng hồ 2 vòng (01–12 vòng ngoài, 13–23 & 00 vòng trong), chọn giờ tự chuyển sang phút, kèm các mốc gợi ý nhanh (`09:00`, `12:00`, `17:00`, `21:00`, `23:59`).
+- **Quá hạn & Agenda**:
+  - Tự động phát hiện việc quá hạn (`QUÁ N NGÀY`, `QUÁ GIỜ`, `HÔM NAY`, `CÒN N NGÀY`) và hỗ trợ nút `Dời hết sang hôm nay`.
+  - Bộ lọc Agenda: `Cần làm` (quá hạn + 7 ngày tới), `Quá hạn`, `Mở`, `Xong`, lọc theo nhãn và tìm kiếm toàn cục (`/`).
+  - Hỗ trợ `Hoàn tác` (Undo) cho thao tác sửa/xóa gần nhất và `Dọn đã xong`.
+
+### 3. Quản lý Nhãn & Tùy chỉnh màu
+- Hộp thoại **Quản lý nhãn** mở từ footer lịch, chip `+ Quản lý` trong form thêm việc, hoặc mục Công cụ trên di động.
+- Seed sẵn 6 nhãn mặc định lần đầu (`Công việc`, `Họp`, `Tài chính`, `Báo cáo`, `Cá nhân`, `Học tập`), cho phép tạo tối đa 60 nhãn (hỗ trợ tiếng Việt có dấu và ký tự/emoji).
+- Chọn màu từ bảng 9 màu Calm hoặc chọn màu tự do bằng Color Picker / mã Hex (`#RRGGBB`); tự động tính nền nhạt, viền và màu chữ đạt chuẩn tương phản WCAG AA (`>= 4.5:1`).
+- Đổi tên hoặc đổi màu nhãn tự động đồng bộ sang mọi deadline hiện có, bộ lọc và legend; xóa nhãn đang có việc dùng xác nhận trực tiếp trên dòng kèm hỗ trợ hoàn tác.
+
+### 4. Giao diện thích ứng (Desktop & Mobile)
+- **Desktop (`>= 1200px`)**: bố cục Bento 3 cột (Quá hạn & Agenda | Lịch tháng | Chi tiết ngày & Công cụ khoảng/chia sẻ) + dải 12 tháng.
+- **Tablet (`960px–1199px`)**: bố cục 2 cột.
+- **Mobile (`< 960px`)**: thanh điều hướng đáy 4 nút (`Lịch` / `Agenda` / `+ Mới` / `Công cụ`) cùng bottom sheet thêm nhanh.
+
+### 5. Lưu trữ, Chia sẻ & Offline PWA
+- **Lưu cục bộ (`localStorage`)**:
+  - `calendar.deadlines.v2`: danh sách deadline (tối đa 2.000 mục), tự động migrate từ `calendar.notes.v1`.
+  - `calendar.tags.v1`: danh sách nhãn và màu tùy chỉnh (tối đa 60 nhãn).
+- **Chia sẻ chỉ xem**: tạo URL `#plan=` nén dữ liệu để người nhận xem toàn bộ kế hoạch mà không cần cài đặt hay chỉnh sửa.
+- **Xuất / Nhập JSON**: xuất file `deadline-YYYY-MM-DD.json` (kèm danh sách nhãn ở chế độ thường, ẩn nhãn riêng khi đang bật `Chỉ xem`) và nhập lại theo chế độ `Gộp` hoặc `Thay thế toàn bộ` (tương thích ngược với file v1 và v2 cũ).
+- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v7`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
+
+## Cấu trúc mã nguồn
+
+| File | Vai trò |
+| --- | --- |
+| `index.html` | Cấu trúc HTML, thanh công cụ, lịch, các hộp thoại modal và Quick-Add bottom sheet |
+| `styles.css` | Hệ thống thiết kế Calm Workspace, bố cục responsive và style modal/đồng hồ/nhãn |
+| `logic.js` | Các hàm thuần (không chạm DOM) dùng chung cho trình duyệt (`window.DL`) và Bun/Node (`module.exports`) |
+| `app.js` | Quản lý trạng thái ứng dụng, đồng bộ `localStorage`, render DOM và xử lý sự kiện |
+| `sw.js` | Service Worker precache tài nguyên và hỗ trợ chạy offline |
+| `manifest.webmanifest` | Cấu hình cài đặt PWA |
+| `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Bộ biểu tượng ứng dụng web và iOS |
+| `PRODUCT.md`, `DESIGN.md` | Tài liệu đặc tả sản phẩm và định hướng thiết kế |
+
+## Cách chạy cục bộ
+
+Chạy bằng HTTP server tĩnh bất kỳ (bắt buộc nếu muốn kiểm tra Service Worker và PWA trên `localhost` / `127.0.0.1`):
+
+```bash
+python3 -m http.server 8765
+```
+
+Sau đó mở `http://localhost:8765` trên trình duyệt. (Có thể mở trực tiếp `index.html` qua `file://`, khi đó Service Worker sẽ không đăng ký.)
+
+## Kiểm thử
+
+Các hàm thuần trong `logic.js` có bộ test dùng `node:test` có sẵn của Node (không cần cài gói):
+
+```bash
+node --test
+```
+
+Bộ test ở `test/logic.test.js` bao phủ: xử lý ngày, làm sạch dữ liệu (`cleanItem`, `cleanV2`, giới hạn số mục), nhãn (`tagKey`, `cleanTags`, màu hex), migrate v1 → v2, nhập JSON, quá hạn & badge đếm ngược, sắp xếp, bộ lọc Agenda, gộp khi nhập và mã hóa/giải mã link `#plan=`.
+
+Khi sửa `index.html`, `styles.css`, `logic.js` hoặc `app.js`, nhớ tăng `CACHE` trong `sw.js` để người dùng nhận bản mới.
