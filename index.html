@@ -19,9 +19,10 @@
 <script src="app.js" defer></script>
 </head>
 <body>
+<a class="skip-link" href="#grid" id="skipToCal">Tới lịch</a>
 <div class="banner" id="banner" hidden></div>
 
-<div class="app" id="appRoot" data-mob="cal" data-range="0" data-search="0">
+<div class="app" id="appRoot" data-mob="cal" data-range="0" data-search="0" data-cal-view="month">
   <header class="cmdbar">
     <div class="cmd-main">
       <h1 class="app-title">Lịch Deadline</h1>
@@ -47,7 +48,8 @@
           <button type="button" class="tm-item" id="btnExport">Sao lưu (xuất JSON)</button>
           <button type="button" class="tm-item" id="btnExportIcs">Xuất ra app Lịch (.ics)</button>
           <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
-          <button type="button" class="tm-item" id="btnReadonly" aria-pressed="false">Chỉ xem</button>
+          <button type="button" class="tm-item" id="btnReadonly" aria-pressed="false">Xem trước bản chia sẻ</button>
+          <button type="button" class="tm-item" id="btnHelp" aria-keyshortcuts="Shift+/">Phím tắt &amp; mẹo <kbd>?</kbd></button>
           <span class="tm-sub">Giao diện</span>
           <div class="theme-seg" role="group" aria-label="Giao diện">
             <button type="button" data-theme-val="auto" aria-pressed="true">Tự động</button>
@@ -71,15 +73,19 @@
       <section class="mod" id="agendaModule"></section>
     </aside>
 
-    <section class="mod cal-center" aria-label="Lịch tháng">
+    <section class="mod cal-center" id="calCenter" aria-label="Lịch">
       <div class="mod-head">
-        <div class="cal-nav" role="group" aria-label="Điều hướng tháng">
+        <div class="cal-nav" role="group" aria-label="Điều hướng lịch">
           <button type="button" class="cal-step" id="calPrev"></button>
           <button type="button" class="cal-month-btn" id="btnMonthPicker" aria-expanded="false" aria-haspopup="dialog" aria-controls="monthPicker"></button>
           <button type="button" class="cal-step" id="calNext"></button>
         </div>
         <div class="cal-head-meta">
           <span class="c-more" id="calModCount"></span>
+          <div class="cal-view-seg" role="group" aria-label="Chế độ xem lịch">
+            <button type="button" id="btnViewMonth" aria-pressed="true">Tháng</button>
+            <button type="button" id="btnViewYear" aria-pressed="false">Năm</button>
+          </div>
           <button type="button" class="cal-today" id="calToday">Hôm nay</button>
         </div>
       </div>
@@ -87,6 +93,7 @@
         <span>CN</span><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span>
       </div>
       <div class="grid" id="grid"></div>
+      <div class="year-grid" id="yearGrid" hidden></div>
       <div class="cal-bar-foot" id="calFoot"></div>
     </section>
 
@@ -110,7 +117,8 @@
             <button type="button" class="mt-item" id="mobBtnExport">Sao lưu (xuất JSON)</button>
             <button type="button" class="mt-item" id="mobBtnExportIcs">Xuất ra app Lịch (.ics)</button>
             <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
-            <button type="button" class="mt-item" id="mobBtnReadonly" aria-pressed="false">Chỉ xem</button>
+            <button type="button" class="mt-item" id="mobBtnReadonly" aria-pressed="false">Xem trước bản chia sẻ</button>
+            <button type="button" class="mt-item" id="mobBtnHelp">Phím tắt &amp; mẹo</button>
           </div>
           <span class="mt-lbl mt-lbl-gap">Giao diện</span>
           <div class="theme-seg" role="group" aria-label="Giao diện">
@@ -132,7 +140,7 @@
     <div class="mstrip-grid" id="mstripGrid"></div>
   </section>
 
-  <p class="kbd-hint" id="kbdHint">Phím tắt: [ ] đổi tháng · N thêm · T hôm nay · / tìm kiếm · Ctrl/⌘ Z hoàn tác · kéo chuột qua lưới để đếm khoảng · trên một việc: X xong, M mai, W +1 tuần, E sửa, Del xóa.</p>
+  <p class="kbd-hint" id="kbdHint"><span>Phím tắt: <kbd>N</kbd> thêm · <kbd>/</kbd> tìm · <kbd>T</kbd> hôm nay · <kbd>Ctrl/⌘ Z</kbd> hoàn tác</span><button type="button" class="kh-more" id="kbdHintMore">Xem tất cả phím tắt và mẹo <kbd>?</kbd></button></p>
   <div class="statusbar" id="statusBar" role="status" aria-live="polite"></div>
   <div id="monthPicker" class="mp-pop" role="dialog" aria-label="Chọn tháng và năm" hidden>
     <div class="mp-head">
@@ -163,9 +171,22 @@
     </div>
     <div class="qa-row">
       <div class="cf-fld">
-        <label for="qaDate">Ngày</label>
+        <label for="qaStartDate">Từ ngày (tùy chọn)</label>
+        <input type="date" id="qaStartDate">
+      </div>
+      <div class="cf-fld">
+        <label for="qaDate" id="qaDateLbl">Ngày</label>
         <input type="date" id="qaDate">
       </div>
+    </div>
+    <div class="cf-fld" id="qaRangeModeWrap" hidden>
+      <label for="qaRangeMode">Kiểu tạo khoảng</label>
+      <select id="qaRangeMode">
+        <option value="span">1 việc kéo dài cả khoảng</option>
+        <option value="daily">Mỗi ngày 1 việc</option>
+      </select>
+    </div>
+    <div class="qa-row">
       <div class="cf-fld">
         <label for="qaTime">Giờ</label>
         <div class="time-box">
@@ -173,8 +194,6 @@
           <button type="button" class="time-pick-btn" id="qaTimeBtn" aria-label="Chọn giờ trên đồng hồ" aria-haspopup="dialog"></button>
         </div>
       </div>
-    </div>
-    <div class="qa-row">
       <div class="cf-fld">
         <label for="qaPriority">Mức</label>
         <select id="qaPriority">
@@ -182,10 +201,10 @@
           <option value="urgent">Gấp</option>
         </select>
       </div>
-      <div class="cf-fld">
-        <label for="qaTag">Nhãn</label>
-        <input type="text" id="qaTag" list="tagList" placeholder="vd: công-việc" autocomplete="off">
-      </div>
+    </div>
+    <div class="cf-fld">
+      <label for="qaTag">Nhãn</label>
+      <input type="text" id="qaTag" list="tagList" placeholder="vd: công-việc" autocomplete="off">
     </div>
     <div id="qaChips"></div>
     <p class="qa-err" id="qaErr" role="alert" hidden></p>
@@ -235,6 +254,48 @@
     <p class="dlg-note">iPhone ưu tiên giữ dữ liệu của app đã cài lâu hơn tab Safari. Lưu ý: dữ liệu trong Safari và trong app đã cài là hai kho riêng, nên hãy Xuất JSON ở Safari rồi Nhập JSON trong app để mang dữ liệu sang.</p>
     <div class="dlg-actions">
       <button type="submit" value="ok" class="cbtn cbtn-pri">Đã hiểu</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="helpDialog" class="help-dlg" aria-labelledby="helpTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="helpTitle">Phím tắt &amp; mẹo</h2>
+    <div class="help-grid">
+      <section class="help-sec help-keys" aria-labelledby="helpKeysH">
+        <h3 id="helpKeysH">Trên lịch</h3>
+        <dl class="help-kbd">
+          <dt><kbd>N</kbd></dt><dd>Thêm việc vào ngày đang chọn</dd>
+          <dt><kbd>T</kbd></dt><dd>Về hôm nay</dd>
+          <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Tháng / năm trước – sau</dd>
+          <dt><kbd>V</kbd></dt><dd>Chuyển xem Tháng / Năm</dd>
+          <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Đi giữa các ngày</dd>
+          <dt><kbd>Shift</kbd> + mũi tên</dt><dd>Chọn một khoảng ngày</dd>
+          <dt><kbd>/</kbd></dt><dd>Tìm theo tên việc hoặc <code>#nhãn</code></dd>
+          <dt><kbd>Ctrl/⌘ Z</kbd></dt><dd>Hoàn tác thao tác vừa làm</dd>
+        </dl>
+        <h3 id="helpRowH">Trên một việc đang chọn</h3>
+        <dl class="help-kbd" aria-labelledby="helpRowH">
+          <dt><kbd>X</kbd></dt><dd>Đánh dấu xong / mở lại</dd>
+          <dt><kbd>M</kbd></dt><dd>Dời sang ngày mai</dd>
+          <dt><kbd>W</kbd></dt><dd>Dời thêm 1 tuần</dd>
+          <dt><kbd>E</kbd></dt><dd>Sửa</dd>
+          <dt><kbd>Del</kbd></dt><dd>Xóa (có Hoàn tác)</dd>
+        </dl>
+      </section>
+      <section class="help-sec" aria-labelledby="helpTipsH">
+        <h3 id="helpTipsH">Mẹo</h3>
+        <ul class="help-tips">
+          <li><strong>Đếm khoảng &amp; việc nhiều ngày:</strong> kéo chuột qua các ô (kể cả ở chế độ <em>Năm</em>), hoặc giữ Shift rồi bấm ngày cuối để đếm ngày và tạo deadline theo khoảng (1 việc kéo dài hoặc mỗi ngày 1 việc).</li>
+          <li><strong>Việc quá hạn:</strong> bấm <em>Lên lại kế hoạch</em> để xếp lại từng việc; mỗi lựa chọn cho biết ngày đó đã có bao nhiêu việc. Phím <kbd>1</kbd>–<kbd>4</kbd> chọn nhanh.</li>
+          <li><strong>Tìm không cần dấu:</strong> gõ "hop" cũng ra "Họp". Bắt đầu bằng <code>#</code> để chỉ tìm theo nhãn.</li>
+          <li><strong>Chia sẻ:</strong> <em>Chia sẻ link chỉ xem</em> tạo một link chứa sẵn kế hoạch; người nhận mở là thấy, không sửa được. <em>Xem trước bản chia sẻ</em> cho bạn thấy đúng giao diện người nhận sẽ thấy.</li>
+          <li><strong>Dùng trên nhiều máy:</strong> <em>Sao lưu (xuất JSON)</em> ở máy này, <em>Nhập JSON</em> ở máy kia và chọn <em>Gộp</em>. Dữ liệu chỉ nằm trong trình duyệt của bạn.</li>
+        </ul>
+      </section>
+    </div>
+    <div class="dlg-actions">
+      <button type="submit" value="ok" class="cbtn cbtn-pri">Đóng</button>
     </div>
   </form>
 </dialog>

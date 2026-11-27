@@ -4,14 +4,14 @@
 
 ## Tính năng chính
 
-### 1. Lịch tháng & Điều hướng nhanh
-- Lưới lịch tháng tiếng Việt (tuần bắt đầu từ Chủ nhật) hiển thị số lượng việc và các dòng deadline trực tiếp trên ô ngày.
-- Điều hướng tháng ngay đầu lịch (`‹ Tháng trước`, popover chọn nhanh Tháng/Năm, `Tháng sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
-- Dải mật độ 12 tháng giúp quan sát phân bổ deadline theo từng ngày trong năm.
-- Đếm khoảng ngày: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch để đếm số ngày, số tuần và lọc việc trong khoảng.
+### 1. Lịch tháng, Xem năm & Điều hướng nhanh
+- Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Chủ nhật) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
+- Điều hướng tháng/năm ngay đầu lịch (`‹ Trước`, popover chọn nhanh Tháng/Năm, `Sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
+- Dải mật độ 12 tháng ở chế độ Tháng giúp quan sát phân bổ deadline theo từng tháng trong năm; bấm tiêu đề tháng ở Xem Năm hoặc ô tháng trên dải mật độ để nhảy thẳng về tháng đó.
+- Đếm khoảng ngày & đặt deadline theo khoảng: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch (kể cả xuyên tháng trong Xem Năm) để đếm số ngày, số tuần, lọc việc và tạo ngay **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác).
 
 ### 2. Quản lý Deadline (v2)
-- Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày đến hạn, giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn.
+- Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày bắt đầu tùy chọn (`startDate`), hạn chót (`date`), giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn. Việc kéo dài nhiều ngày hiển thị nhãn tiến độ (`BĐ`, `Ngày X/Y`, `Hạn`) nhưng chỉ tính 1 lần trong các bộ đếm theo hạn chót.
 - **Bộ chọn giờ đồng hồ 24h**: mặt đồng hồ 2 vòng (01–12 vòng ngoài, 13–23 & 00 vòng trong), chọn giờ tự chuyển sang phút, kèm các mốc gợi ý nhanh (`09:00`, `12:00`, `17:00`, `21:00`, `23:59`).
 - **Quá hạn & Danh sách việc**:
   - Tự động phát hiện việc quá hạn (`QUÁ N NGÀY`, `QUÁ GIỜ`, `HÔM NAY`, `CÒN N NGÀY`) và nút `Lên lại kế hoạch`: hộp thoại đi qua từng việc quá hạn, gợi ý ngày cụ thể (`Hôm nay` / `Ngày mai` / `Đầu tuần sau` / `+1 tuần` / chọn ngày, phím tắt `1`–`4`) kèm số việc đang có ở ngày đó (cảnh báo nhẹ "đã nhiều" từ 5 việc), hoặc `Đã xong rồi` / `Không làm nữa` / `Để sau`; cả phiên hoàn tác được một lần. Lựa chọn phụ "Dời cả N việc còn lại sang hôm nay" vẫn có.
@@ -38,11 +38,11 @@
   - **Bia mộ (tombstone)**: mục bị xóa được ghi `tombs: { id: thời điểm xóa }` (giữ 180 ngày) để khi Gộp file từ máy khác, mục đã xóa không bị "hồi sinh"; bản sửa mới hơn thời điểm xóa vẫn thắng.
 - **Chia sẻ chỉ xem**: tạo URL `#plan=` nén dữ liệu để người nhận xem toàn bộ kế hoạch mà không cần cài đặt hay chỉnh sửa.
 - **Xuất ra app Lịch (`.ics`)**: xuất các deadline chưa xong thành sự kiện iCalendar (giờ Việt Nam) kèm nhắc trước 30 phút (không có giờ: nhắc 9:00 sáng hôm đó; việc `Gấp` thêm một nhắc trước 1 ngày), để app Lịch của điện thoại/máy tính nhắc giúp kể cả khi Lịch Deadline đang đóng.
-- **Xuất / Nhập JSON**: xuất file `deadline-YYYY-MM-DD.json` (kèm danh sách nhãn ở chế độ thường, ẩn nhãn riêng khi đang bật `Chỉ xem`) và nhập lại theo chế độ `Gộp` hoặc `Thay thế toàn bộ` (tương thích ngược với file v1 và v2 cũ).
+- **Xuất / Nhập JSON**: xuất file `deadline-YYYY-MM-DD.json` (kèm danh sách nhãn ở chế độ thường, ẩn nhãn riêng khi đang `Xem trước bản chia sẻ`) và nhập lại theo chế độ `Gộp` hoặc `Thay thế toàn bộ` (tương thích ngược với file v1 và v2 cũ).
 - **Trên điện thoại**, Xuất JSON và `.ics` mở bảng chia sẻ của hệ thống (gửi qua Zalo, AirDrop, Lưu vào Tệp) thay vì tải xuống.
 - **Cài đặt**: mục "Cài thành ứng dụng" (hướng dẫn từng bước trên iPhone/iPad, hoặc hộp thoại cài của Chrome/Edge). Manifest có shortcut `Thêm deadline` / `Hôm nay` (`?action=new|today`) và `share_target` để chia sẻ văn bản/link từ app khác vào ô thêm việc (Android).
 - **Giao diện Sáng / Tối / Tự động** trong Công cụ; chế độ tối dùng bảng màu "giấy đêm" đạt WCAG AA, màu nhãn tùy chỉnh được tính lại cho nền tối.
-- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v20`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
+- **PWA Offline**: `manifest.webmanifest` + `sw.js` (`deadline-v30`, chiến lược network-first kèm fallback cache khi ngoại tuyến).
 
 ## Cấu trúc mã nguồn
 
@@ -55,6 +55,7 @@
 | `sw.js` | Service Worker precache tài nguyên và hỗ trợ chạy offline |
 | `manifest.webmanifest` | Cấu hình cài đặt PWA |
 | `icon.svg`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` | Bộ biểu tượng ứng dụng web và iOS |
+| `vercel.json`, `.vercelignore` | Cấu hình header cache cho Service Worker/PWA và loại trừ file nội bộ khi deploy Vercel |
 | `PRODUCT.md`, `DESIGN.md` | Tài liệu đặc tả sản phẩm và định hướng thiết kế |
 
 ## Cách chạy cục bộ
@@ -75,6 +76,14 @@ Các hàm thuần trong `logic.js` có bộ test dùng `node:test` có sẵn c�
 node --test
 ```
 
-Bộ test ở `test/logic.test.js` bao phủ: xử lý ngày, làm sạch dữ liệu (`cleanItem`, `cleanV2`, giới hạn số mục), nhãn (`tagKey`, `cleanTags`, màu hex), migrate v1 → v2, nhập JSON, quá hạn & badge đếm ngược, sắp xếp, bộ lọc Danh sách việc, gộp khi nhập và mã hóa/giải mã link `#plan=`.
+Bộ test ở `test/logic.test.js` bao phủ: xử lý ngày, làm sạch dữ liệu (`cleanItem`, `cleanV2`, giới hạn số mục), khoảng ngày (`startDate`, `spansDay`, `spanInfo`, `overlapsRange`, `replanTo`), nhãn (`tagKey`, `cleanTags`, màu hex), migrate v1 → v2, nhập JSON, quá hạn & badge đếm ngược, sắp xếp, bộ lọc Danh sách việc, gộp khi nhập, xuất `.ics` và mã hóa/giải mã link `#plan=`.
 
 Khi sửa `index.html`, `styles.css`, `logic.js` hoặc `app.js`, nhớ tăng `CACHE` trong `sw.js` để người dùng nhận bản mới.
+
+## Deploy lên Vercel
+
+Ứng dụng là web tĩnh thuần (không bước build) và đã cấu hình sẵn `vercel.json` (header `no-cache` cho `/sw.js`, `Content-Type` cho `manifest.webmanifest`, header bảo mật) cùng `.vercelignore`:
+
+1. Vào [Vercel](https://vercel.com/new) → **Import Git Repository** chọn repo `Duely`.
+2. Để **Framework Preset** là `Other`, **Build Command** trống, **Output Directory** là `.` (hoặc để mặc định), rồi bấm **Deploy**.
+3. Hoặc deploy qua CLI: `npx vercel --prod`.

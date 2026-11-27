@@ -1,13 +1,13 @@
 # Project memory
-Cập nhật lần cuối: 2026-11-27
+Cập nhật lần cuối: 2026-11-28
 
 ## Mục tiêu & người dùng
 - Lịch Deadline cá nhân (Static Web + PWA, offline, cài được) trên máy tính và điện thoại: theo dõi deadline (xong/chưa, giờ, gấp, nhãn, đếm ngược, quá hạn), xem tháng, đếm khoảng ngày, chia sẻ chỉ xem. (trước: lịch ghi chú 1 file calendar.html, đổi 2026-11-26)
 - Người dùng chính là chủ lịch; người nhận link chỉ xem.
 
 ## Phạm vi
-- Bắt buộc: lưới tháng, trước/sau/hôm nay (header thống nhất trong `.cal-center`), đi tới ngày, đếm khoảng, dải mật độ 12 tháng, tìm kiếm nhanh (`/`), deadline v2 (thêm/sửa/dời/xong/xóa, giờ 24h, Gấp, nhãn + quick chips, `Lên lại kế hoạch` từng việc & dời hàng loạt), `Danh sách việc` (`7 ngày tới` / `Chưa xong` / `Đã xong` + lọc nhãn; việc quá hạn chỉ ở `Quá hạn`), `<960px` bottom dock (`Lịch` / `Việc` / `Mới` / `Công cụ`) + Quick-Add bottom sheet, link `#plan=` chỉ xem, Xuất/Nhập JSON (v1+v2, Gộp/Thay thế, tombstone), xuất `.ics`, Sáng/Tối/Tự động, PWA offline.
-- Không làm: view tuần/năm dạng lưới, âm lịch, ngày lễ, backend/đồng bộ tự động, nút "Lưu vào lịch của tôi" ở chế độ chỉ xem, giữ thư mục `preview/`.
+- Bắt buộc: lưới tháng + chế độ Xem Năm (`Tháng | Năm` trong `.cal-center`, lưới 12 tháng đầy đủ các ngày, kéo/Shift+bấm chọn khoảng xuyên tháng), đặt deadline theo khoảng ngày (`startDate` tùy chọn, tạo từ Đếm khoảng dạng 1 việc kéo dài `startDate → date` hoặc mỗi ngày 1 việc `<= 60` ngày, hiển thị `Bắt đầu` / `Đang diễn ra · Ngày X/Y` / `Hạn chót`, tổng số/quá hạn đếm 1 lần theo `date`), trước/sau/hôm nay (header thống nhất trong `.cal-center`), đi tới ngày, đếm khoảng, dải mật độ 12 tháng (ẩn khi ở Xem Năm), tìm kiếm nhanh (`/`), deadline v2 (thêm/sửa/dời/xong/xóa, giờ 24h, Gấp, nhãn + quick chips, `Lên lại kế hoạch` từng việc & dời hàng loạt), `Danh sách việc` (`7 ngày tới` / `Chưa xong` / `Đã xong` + lọc nhãn; việc quá hạn chỉ ở `Quá hạn`), `<960px` bottom dock (`Lịch` / `Việc` / `Mới` / `Công cụ`) + Quick-Add bottom sheet, link `#plan=` chỉ xem, Xuất/Nhập JSON (v1+v2, Gộp/Thay thế, tombstone), xuất `.ics`, Sáng/Tối/Tự động, PWA offline.
+- Không làm: view tuần, âm lịch, ngày lễ, backend/đồng bộ tự động, nút "Lưu vào lịch của tôi" ở chế độ chỉ xem, giữ thư mục `preview/`. (trước: không làm view tuần/năm dạng lưới, đổi 2026-11-28)
 - Để sau: kiểm tra trên điện thoại thật sau khi deploy HTTPS.
 
 ## Thiết kế (theme, màu, font, bố cục)
@@ -17,16 +17,16 @@ Cập nhật lần cuối: 2026-11-27
 - Tiếng Việt, tuần bắt đầu Chủ nhật.
 
 ## Stack & dữ liệu
-- HTML/CSS/JS thuần, không thư viện, không build: `index.html`, `styles.css`, `logic.js` (`window.DL` + `module.exports`), `app.js`, `manifest.webmanifest`, `sw.js` (`CACHE = "deadline-v20"`, network-first; omp tăng mỗi đợt), bộ icon. Classic script defer.
+- HTML/CSS/JS thuần, không thư viện, không build: `index.html`, `styles.css`, `logic.js` (`window.DL` + `module.exports`), `app.js`, `manifest.webmanifest`, `sw.js` (`CACHE = "deadline-v30"`, network-first; tăng mỗi đợt), bộ icon, `vercel.json`, `.vercelignore`. Classic script defer.
 - `localStorage`: `calendar.deadlines.v2` (`{version:2, items, tombs}`, tối đa 2000 mục, tombstone 180 ngày), `calendar.tags.v1` (`{version:1, seeded:true, tags}`, tối đa 60 nhãn), `calendar.meta.v1`, `calendar.theme`, tự migrate `calendar.notes.v1`; mobile luôn mở ở tab `Lịch`.
 - Bản sao IndexedDB `lich-deadline` (store `kv`, ghi/khôi phục non-blocking timeout 2s; render đồng bộ từ `localStorage` trước).
 - JSON xuất: `{version:2, exportedAt, items, tags?, tombs?}` (ẩn tags ở chỉ xem), tên `deadline-YYYY-MM-DD.json`. Nhập nhận v1/v2. Link chia sẻ `#plan=z/r...` chỉ xem. Xuất `.ics` (Asia/Ho_Chi_Minh).
 - SW chỉ đăng ký trên `https`/`localhost`/`127.0.0.1`.
 
 ## Quy ước
-- Trả lời tiếng Việt. Server thử nghiệm cục bộ: `python3 -m http.server 8766` → `http://127.0.0.1:8766/`.
-- Kiểm tra: `node --check app.js && node --test` (`test/logic.test.js`, 15/15 test), `/Users/henrynguyen/.claude/skills/impeccable/scripts/impeccable detect --json`, và headless Chromium/WebKit trên `http://127.0.0.1:8766/` (gỡ SW & xóa `caches` trước khi đo, dọn `localStorage`/`indexedDB` sau khi đo).
-- Git: `.gitignore` bỏ qua `.DS_Store`; nhánh chính `main`, nhánh cải thiện UX hiện tại `ux/remaining`.
+- Trả lời tiếng Việt. Server thử nghiệm cục bộ: `python3 -m http.server 4173` → `http://127.0.0.1:4173/`.
+- Kiểm tra: `node --check logic.js && node --check app.js && node --test` (`test/logic.test.js`, 18/18 test), `impeccable detect --json`, và headless Chromium trên `http://127.0.0.1:4173/` (dọn `localStorage`/`indexedDB` trước/sau khi đo).
+- Git: `.gitignore` bỏ qua `.DS_Store`; nhánh chính `main`, repo GitHub `MinhNam07/Duely` (thư mục `/Users/henrynguyen/Duely`).
 
 ## Tiêu chí "xong"
 - Mở `index.html` thấy Calm Workspace tháng hiện tại với dữ liệu thật (`calendar.deadlines.v2` / migrate `v1`); thêm/sửa/xong/xóa/dời deadline; `Lên lại kế hoạch` quá hạn; `Danh sách việc` & tìm kiếm đúng; `<960px` bottom dock + Quick-Add mượt không tràn ngang ở 375px/320px; `#plan=` chỉ xem; xuất/nhập JSON & `.ics`; Sáng/Tối; offline trên localhost/https; `node --test` và `impeccable detect` đạt.
@@ -43,11 +43,11 @@ Cập nhật lần cuối: 2026-11-27
 - 2026-11-27 – Đổi cách chuyển tháng: PA1 (đưa cụm chuyển tháng `‹ T{prev}` · `Tháng X, YYYY ▾` · `T{next} ›` + popover chọn Tháng/Năm `#monthPicker` + nút `Hôm nay` vào đầu thẻ Lịch `.cal-center` cho cả desktop & mobile; góc trên trái giữ `Lịch Deadline`), thêm phím tắt `[` / `]` và `PageUp` / `PageDown`, bump cache SW. Builder: `sonnet-builder`.
 - 2026-11-27 – Hoàn thành Quản lý nhãn & màu tùy chỉnh (`opus-builder` + sửa layout mobile 320px qua `sonnet-builder`): hộp thoại "Quản lý nhãn" (`modal`) mở từ footer lịch, chip `+ Quản lý` (tạm đóng Quick-Add trên mobile để tránh stacked modal iOS), & mục Công cụ mobile; 9 màu Calm + color picker/hex tự do (`palette_plus_picker`) tự tính nền nhạt/viền/chữ WCAG AA (`>= 4.5:1`); `calendar.tags.v1` tách khỏi `STORE_V2` (`logic.js`: `STORE_TAGS`, `MAX_TAGS=60`, `normalizeTagName`, `tagKey` fallback `"raw:"`, `validHex`, `cleanTags`, `parseImport`); sửa/xóa nhãn đồng bộ lên `items`/`agendaTag`/drafts kèm xác nhận inline & `lastUndo`; Xuất/Nhập JSON tương thích ngược; bump cache SW (hiện tại là `deadline-v20`).
 - 2026-11-27 – Q1–Q4 trong `tasks/VIEC-CON-LAI.md` và T1–T8 trên nhánh `ux/remaining`: giữ nguyên "quá hạn giữ ồn ào" (không hạ nổi bật thẻ/badge quá hạn); tách `Danh sách việc` (`#agendaModule`) 3 tab (`7 ngày tới`, `Chưa xong`, `Đã xong`); thêm `Lên lại kế hoạch`, `.ics`, IndexedDB fallback; chuẩn hóa token `--solid-*`, `--inv-*`, `--faint-text`, `--fs-*`, `--r-*`; chấp nhận ngoại lệ `9.5px` cho `.c-ov`/`.cd-more` trên `<960px` và thứ tự Tab `960–1599px` (Q3).
+- 2026-11-28 – Duyệt kế hoạch Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`local://year-view-range-deadline-plan.md`): `range_mode = "both"` (mặc định 1 việc kéo dài `startDate → date`, tùy chọn mỗi ngày 1 việc `<= 60` ngày, 1 Undo), `span_display = "full_span"` (hiển thị Bắt đầu / Ngày X/Y / Hạn chót, đếm số/quá hạn 1 lần theo `date`), `year_layout = "center_replace_mstrip"` (`Tháng | Năm` ở đầu `.cal-center`, ẩn `.mstrip` khi ở Năm), `year_interaction = "drag_dots"` (ô ngày có số + chấm/viền + nền dải, kéo/Shift+bấm xuyên 12 tháng), `CACHE = "deadline-v30"`.
 
 ## Giả định chưa xác nhận
 - Tab mặc định dưới 960px luôn là `"cal"`; giữ `Chỉ xem` trong Công cụ và bộ icon PWA hiện tại; `DL.barSpec` giữ nguyên trong `logic.js`.
 - [giả định] `SOON_DAYS = 7` dùng chung cho tóm tắt header, bộ lọc `7 ngày tới`, số trên tab `Việc`.
 - Đồng bộ PC ↔ điện thoại qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
 
-## Việc đang dở / bước tiếp theo
-- 2026-11-27 – Hoàn tất Đợt 1–6 (T1–T10) và đợt vá hậu critique (1B cân lại lưới `960–1599px`, va chạm `<600px`/`320px`, 2a vùng chạm `44px`, `Esc` trả focus `#btnMobSearch`, `CACHE = "deadline-v20"`) trên nhánh `ux/remaining`; chờ người duyệt rà soát trước khi hợp nhất về `main`.
+- 2026-11-28 – Đã hoàn thành Chế độ Xem Năm (Year View) & Đặt deadline theo khoảng ngày (`sw.js` `CACHE = "deadline-v30"`, 18/18 unit test, `impeccable detect --json` `[]`, headless Chromium kiểm tra `1440×900`, `1280×800`, `768×900`, `375×812`, `320×660` đều 0 lỗi và `overflowX: 0`).

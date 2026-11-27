@@ -90,8 +90,18 @@ test("sắp xếp", () => {
     item({ id: "4", done: true }),
   ];
   assert.deepEqual(DL.sortDay(list).map(i => i.id), ["3", "2", "1", "4"]);
+  const day = [item({ id: "n8", time: "08:00" }), item({ id: "uT", time: null, priority: "urgent" }), item({ id: "u17", time: "17:00", priority: "urgent" })];
+  assert.deepEqual(DL.sortDay(day).map(i => i.id), ["u17", "uT", "n8"], "trong ngày: Gấp trước, rồi giờ");
   const ag = [item({ id: "b", date: "2026-11-28" }), item({ id: "a", date: "2026-11-26" })];
   assert.deepEqual(DL.sortAgenda(ag).map(i => i.id), ["a", "b"]);
+  const mix = [
+    item({ id: "late", date: "2026-11-28", time: "08:00", priority: "urgent" }),
+    item({ id: "n9", date: "2026-11-27", time: "09:00" }),
+    item({ id: "nT", date: "2026-11-27", time: null }),
+    item({ id: "u17", date: "2026-11-27", time: "17:00", priority: "urgent" }),
+    item({ id: "n8", date: "2026-11-27", time: "08:00" }),
+  ];
+  assert.deepEqual(DL.sortAgenda(mix).map(i => i.id), ["u17", "n8", "n9", "nT", "late"], "ngày → Gấp → giờ, không giờ cuối");
   const dn = [item({ id: "x", done: true, doneAt: 1 }), item({ id: "y", done: true, doneAt: 5 })];
   assert.deepEqual(DL.sortDone(dn).map(i => i.id), ["y", "x"]);
 });
@@ -240,4 +250,72 @@ test("lên lại kế hoạch: replanOptions, openLoad, replanTo", () => {
   assert.equal(DL.replanTo(past, "2026-11-28", "2026-11-27", "09:00", 5).time, "08:00");
   const r = DL.replanTo(item({ time: "17:00" }), "2026-11-27", "2026-11-27", "09:00", 5);
   assert.deepEqual([r.time, r.updatedAt, r.done], ["17:00", 5, false]);
+});
+
+test("tìm kiếm không phân biệt dấu: fold, matchesQuery", () => {
+  assert.equal(DL.fold("Họp Đội NHÓM"), "hop doi nhom");
+  const hop = item({ title: "Họp nhóm sáng", tag: "họp" });
+  const demo = item({ title: "Demo sản phẩm", tag: "họp" });
+  const tax = item({ title: "Nộp thuế", tag: "" });
+  assert.ok(DL.matchesQuery(hop, "hop"), "gõ không dấu vẫn khớp tên");
+  assert.ok(DL.matchesQuery(demo, "hop"), "khớp qua nhãn");
+  assert.ok(DL.matchesQuery(tax, "NOP THUE"), "không phân biệt hoa thường");
+  assert.ok(DL.matchesQuery(demo, "#HỌP"), "# chỉ nhắm nhãn");
+  assert.ok(!DL.matchesQuery(tax, "#thue"), "# không khớp tên việc");
+  assert.ok(DL.matchesQuery(tax, "   "), "truy vấn rỗng khớp tất cả");
+  assert.ok(!DL.matchesQuery(tax, "họp"));
+});
+
+test("khoảng ngày: cleanItem.startDate, spansDay, spanInfo, overlapsRange", () => {
+  const single = DL.cleanItem({ title: "1 ngày", date: "2026-11-27", startDate: "2026-11-27" }, NOW);
+  assert.equal(single.startDate, null, "startDate == date chuẩn hóa thành null");
+  const inv = DL.cleanItem({ title: "Ngược", date: "2026-11-27", startDate: "2026-11-29" }, NOW);
+  assert.equal(inv.startDate, null, "startDate > date chuẩn hóa thành null");
+  const bad = DL.cleanItem({ title: "Sai", date: "2026-11-27", startDate: "2026-02-30" }, NOW);
+  assert.equal(bad.startDate, null);
+
+  const span = DL.cleanItem({ title: "Sprint", startDate: "2026-11-25", date: "2026-11-28" }, NOW);
+  assert.equal(span.startDate, "2026-11-25");
+  assert.equal(DL.spansDay(span, "2026-11-24"), false);
+  assert.equal(DL.spansDay(span, "2026-11-25"), true);
+  assert.equal(DL.spansDay(span, "2026-11-26"), true);
+  assert.equal(DL.spansDay(span, "2026-11-28"), true);
+  assert.equal(DL.spansDay(span, "2026-11-29"), false);
+
+  assert.deepEqual(DL.spanInfo(span, "2026-11-25"), { isSpan: true, totalDays: 4, dayIndex: 1, role: "start" });
+  assert.deepEqual(DL.spanInfo(span, "2026-11-27"), { isSpan: true, totalDays: 4, dayIndex: 3, role: "mid" });
+  assert.deepEqual(DL.spanInfo(span, "2026-11-28"), { isSpan: true, totalDays: 4, dayIndex: 4, role: "end" });
+  assert.deepEqual(DL.spanInfo(single, "2026-11-27"), { isSpan: false, totalDays: 1, dayIndex: 1, role: "single" });
+
+  assert.equal(DL.overlapsRange(span, "2026-11-20", "2026-11-24"), false);
+  assert.equal(DL.overlapsRange(span, "2026-11-20", "2026-11-25"), true);
+  assert.equal(DL.overlapsRange(span, "2026-11-26", "2026-11-27"), true);
+  assert.equal(DL.overlapsRange(span, "2026-11-28", "2026-12-01"), true);
+  assert.equal(DL.overlapsRange(span, "2026-11-29", "2026-12-01"), false);
+});
+
+test("khoảng ngày tương thích: replanTo, dupKey, toCompact/fromCompact, toICS", async () => {
+  const span = DL.cleanItem({ id: "s1", title: "Kéo dài", startDate: "2026-11-20", date: "2026-11-23" }, NOW);
+  const moved = DL.replanTo(span, "2026-11-30", "2026-11-27", "09:00", NOW + 10);
+  assert.equal(moved.date, "2026-11-30");
+  assert.equal(moved.startDate, "2026-11-27", "giữ nguyên độ dài khoảng 4 ngày");
+
+  const sameDueDiffStart = DL.cleanItem({ id: "s2", title: "Kéo dài", startDate: "2026-11-21", date: "2026-11-23" }, NOW);
+  assert.notEqual(DL.dupKey(span), DL.dupKey(sameDueDiffStart));
+  const merged = DL.mergeItems([span], [sameDueDiffStart]);
+  assert.equal(merged.added, 1);
+
+  const single = DL.cleanItem({ id: "d1", title: "Đơn", date: "2026-11-27" }, NOW);
+  const compact = DL.toCompact([single, span]);
+  assert.equal(compact.d[0].length, 6, "mục 1 ngày giữ nguyên 6 phần tử");
+  assert.equal(compact.d[1].length, 7, "mục có khoảng nối startDate");
+  const decoded = await DL.decodePlan(await DL.encodePlan(compact), NOW);
+  assert.equal(decoded.items[0].startDate, null);
+  assert.equal(decoded.items[1].startDate, "2026-11-20");
+  assert.equal(decoded.items[1].date, "2026-11-23");
+
+  const timedSpan = DL.cleanItem({ id: "s3", title: "Có giờ", startDate: "2026-11-25", date: "2026-11-27", time: "15:00" }, NOW);
+  const ics = DL.toICS([span, timedSpan], Date.UTC(2026, 10, 27, 1, 2, 3)).text;
+  assert.match(ics, /DTSTART;VALUE=DATE:20261120\r\nDTEND;VALUE=DATE:20261124/);
+  assert.match(ics, /DESCRIPTION:Khoảng thực hiện: 25\/11\/2026 - 27\/11\/2026/);
 });

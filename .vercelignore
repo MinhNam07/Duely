@@ -1,0 +1,13 @@
+.git
+.gitignore
+.omp
+.claude
+.impeccable
+reports
+research_notes
+tasks
+test
+DESIGN.md
+PRODUCT.md
+README.md
+.DS_Store

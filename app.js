@@ -50,6 +50,10 @@
       check: ["M20 6L9 17l-5-5"],
       clock: ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"],
       tag: ["M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z", "M7 7h.01"],
+      forward: ["M5 12h14", "M13 6l6 6-6 6"],
+      pencil: ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"],
+      trash: ["M3 6h18", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6", "M10 11v6", "M14 11v6"],
+      more: ["M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z"],
     };
     for (const d of paths[name] || []) {
       const p = document.createElementNS(ns, "path");
@@ -294,9 +298,15 @@
   const isMobile = () => mqCompact.matches;
 
   let mobTab = "cal";
-  const addDraft = { title: "", date: "", time: "", priority: "normal", tag: "" };
-  const resetAddDraft = () => Object.assign(addDraft, { title: "", date: "", time: "", priority: "normal", tag: "" });
+  const addDraft = { title: "", startDate: "", date: "", time: "", priority: "normal", tag: "" };
+  const resetAddDraft = () => Object.assign(addDraft, { title: "", startDate: "", date: "", time: "", priority: "normal", tag: "" });
+  const rangeDraft = { title: "", time: "", priority: "normal", tag: "", mode: "span" };
+  const resetRangeDraft = () => Object.assign(rangeDraft, { title: "", time: "", priority: "normal", tag: "", mode: "span" });
   let editDraft = null;
+  // Mobile: chỉ một dòng việc mở hàng thao tác tại một thời điểm (giữ qua các lần vẽ lại)
+  let openActsId = null;
+  // Form thêm nhanh ở Chi tiết ngày: thu gọn còn ô tên việc cho tới khi được focus
+  let inspAddOpen = false;
   let isSearchOpen = false;
   let toastKey = "";
   let toastHidden = false;
@@ -326,6 +336,37 @@
     }
   }
 
+  // Khóa ổn định cho phần tử đang focus, để tìm lại nó sau khi vẽ lại toàn bộ DOM (vẽ nền mỗi 60s,
+  // quay lại cửa sổ, đổi dữ liệu từ tab khác). Neo vào id, ô ngày (data-k) hoặc dòng việc (data-id).
+  function focusKey(node) {
+    if (!node || node === document.body || !node.isConnected) return null;
+    const esc = s => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(s) : s);
+    const parts = [];
+    let cur = node;
+    while (cur && cur !== document.body) {
+      if (cur.id) { parts.unshift("#" + esc(cur.id)); return parts.join(" > "); }
+      if (cur.dataset && cur.dataset.k && (cur.classList.contains("cell") || cur.classList.contains("ycell"))) { parts.unshift((cur.classList.contains("ycell") ? "#yearGrid .ycell" : "#grid .cell") + '[data-k="' + esc(cur.dataset.k) + '"]'); return parts.join(" > "); }
+      if (cur.matches && cur.matches("li.ditem[data-id]")) {
+        const ul = cur.closest("ul.dlist[data-where]");
+        parts.unshift((ul ? 'ul.dlist[data-where="' + esc(ul.dataset.where) + '"] > ' : "") + 'li.ditem[data-id="' + esc(cur.dataset.id) + '"]');
+        return parts.join(" > ");
+      }
+      const parent = cur.parentElement;
+      if (!parent) return null;
+      parts.unshift(cur.tagName.toLowerCase() + ":nth-child(" + ([...parent.children].indexOf(cur) + 1) + ")");
+      cur = parent;
+    }
+    return null;
+  }
+  function restoreFocus(key) {
+    if (!key) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected) return;
+    let node = null;
+    try { node = document.querySelector(key); } catch { node = null; }
+    if (node && node.getClientRects().length > 0) node.focus({ preventScroll: true });
+  }
+
   function applyFocus() {
     if (!refocus) return;
     const list = refocus;
@@ -351,7 +392,7 @@
   $("btnImport").prepend(svgIcon("import", 14));
   $("btnExportIcs").prepend(svgIcon("calendar", 14));
   $("btnInstall").prepend(svgIcon("plus", 14));
-  $("btnReadonly").replaceChildren(eyeIcon(14), el("span", { id: "readonlyLbl", text: "Chỉ xem" }));
+  $("btnReadonly").replaceChildren(eyeIcon(14), el("span", { id: "readonlyLbl", text: "Xem trước bản chia sẻ" }));
   $("btnMobSearch").append(svgIcon("search", 18));
   $("mpPrevYear").append(svgIcon("prev", 14));
   $("mpNextYear").append(svgIcon("next", 14));
@@ -364,7 +405,7 @@
   $("mobBtnImport").prepend(svgIcon("import", 16));
   $("mobBtnExportIcs").prepend(svgIcon("calendar", 16));
   $("mobBtnInstall").prepend(svgIcon("plus", 16));
-  $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
+  $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Xem trước bản chia sẻ" }));
   $("qaTimeBtn").append(svgIcon("clock", 16));
   $("mobBtnTags").prepend(svgIcon("tag", 16));
   $("tagMgrClose").append(svgIcon("close", 16));
@@ -390,6 +431,7 @@
     let rangeMode = false;
     let awaitEnd = false;
     let view = { y: DL.parse(T).getFullYear(), m: DL.parse(T).getMonth() };
+    let calView = "month";
     let readonly = false;
     let shared = [];
     let items = [];
@@ -403,6 +445,8 @@
     let editingWhere = null;
     let lastUndo = null;
     let idx = new Map();
+    let byDueDate = new Map();
+    let longSpans = [];
     let pendingImport = null;
     let pendingConfirm = null;
     let pointerDown = false;
@@ -586,16 +630,46 @@
 
     function rebuildIndex() {
       const m = new Map();
+      const due = new Map();
+      const ls = [];
       for (const it of data()) {
-        const arr = m.get(it.date);
-        if (arr) arr.push(it);
-        else m.set(it.date, [it]);
+        const dArr = due.get(it.date);
+        if (dArr) dArr.push(it);
+        else due.set(it.date, [it]);
+
+        if (it.startDate && it.startDate < it.date) {
+          const days = DL.diff(it.startDate, it.date);
+          if (days > 90) {
+            ls.push(it);
+          } else {
+            for (let i = 0; i <= days; i++) {
+              const k = DL.addDays(it.startDate, i);
+              const arr = m.get(k);
+              if (arr) arr.push(it);
+              else m.set(k, [it]);
+            }
+          }
+        } else {
+          const arr = m.get(it.date);
+          if (arr) arr.push(it);
+          else m.set(it.date, [it]);
+        }
       }
       idx = m;
+      byDueDate = due;
+      longSpans = ls;
     }
 
     function listOf(k) {
-      return idx.get(k) || [];
+      const base = idx.get(k);
+      if (!longSpans.length) return base || [];
+      const extra = longSpans.filter(it => it.startDate <= k && k <= it.date);
+      if (!extra.length) return base || [];
+      return base ? base.concat(extra) : extra;
+    }
+
+    function dueListOf(k) {
+      return byDueDate.get(k) || [];
     }
 
     function range() {
@@ -615,7 +689,9 @@
       NOW = DL.getNowHHMM();
       pendingRender = false;
       rebuildIndex();
+      const keepFocus = refocus ? null : focusKey(document.activeElement);
       notify();
+      if (keepFocus) restoreFocus(keepFocus);
       if (typeof hooks.onStatus === "function") hooks.onStatus(statusMsg, statusErr, lastUndo);
       applyFocus();
     }
@@ -656,6 +732,22 @@
       return true;
     }
 
+    function setCalView(v) {
+      const next = v === "year" ? "year" : "month";
+      if (calView === next) return;
+      calView = next;
+      renderAll();
+    }
+
+    function stepView(delta) {
+      if (calView === "year") {
+        view = { y: view.y + delta, m: view.m };
+        renderAll();
+      } else {
+        moveView(delta);
+      }
+    }
+
     function moveView(delta) {
       const d = new Date(view.y, view.m + delta, 1);
       view = { y: d.getFullYear(), m: d.getMonth() };
@@ -667,6 +759,7 @@
       sel = y + "-" + DL.pad(m + 1) + "-01";
       end = null;
       awaitEnd = false;
+      calView = "month";
       renderAll();
     }
 
@@ -728,23 +821,83 @@
         say("Ngày không hợp lệ.", true);
         return false;
       }
+      const rawStart = draft.startDate ? String(draft.startDate).trim() : "";
+      if (rawStart) {
+        if (!DL.validKey(rawStart)) {
+          say("Ngày bắt đầu không hợp lệ.", true);
+          return false;
+        }
+        if (rawStart > date) {
+          say("Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.", true);
+          return false;
+        }
+      }
       if (items.length >= DL.MAX_ITEMS) {
         say("Tối đa " + DL.MAX_ITEMS + " deadline. Hãy dọn việc đã xong.", true);
         return false;
       }
+      const undoSnap = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags() };
       const resolvedTag = registerTagFromDraft(draft.tag);
       const it = DL.cleanItem({
         ...draft,
         title,
+        startDate: rawStart && rawStart < date ? rawStart : null,
         date,
         tag: resolvedTag,
         done: false,
         updatedAt: Date.now(),
       });
       items.push(it);
-      lastUndo = null;
-      if (save()) say("Đã thêm deadline " + DL.fmtDM(date) + ".");
-      if (date !== sel && where !== "agenda") sel = date;
+      lastUndo = { ...undoSnap, label: "thêm \"" + it.title + "\"", soft: true };
+      const rangeLbl = it.startDate ? DL.fmtDM(it.startDate) + " → " + DL.fmtDM(date) : DL.fmtDM(date);
+      if (save()) say("Đã thêm deadline " + rangeLbl + ".", false, true);
+      if (date !== sel && where !== "agenda" && where !== "range") sel = date;
+      renderAll();
+      return true;
+    }
+
+    function addRangeItems(draft, r0, r1, mode = "span") {
+      if (readonly) return false;
+      const title = (draft.title || "").trim();
+      if (!title) {
+        say("Nhập tên việc trước khi thêm.", true);
+        return false;
+      }
+      if (!DL.validKey(r0) || !DL.validKey(r1)) {
+        say("Khoảng ngày không hợp lệ.", true);
+        return false;
+      }
+      const start = r0 <= r1 ? r0 : r1;
+      const due = r0 <= r1 ? r1 : r0;
+      if (mode !== "daily") {
+        return addItem({ ...draft, startDate: start < due ? start : null }, due, "range");
+      }
+      const totalDays = DL.diff(start, due) + 1;
+      if (totalDays > DL.MAX_BATCH_DAYS) {
+        say("Tối đa " + DL.MAX_BATCH_DAYS + " ngày mỗi lần tạo hàng loạt (" + totalDays + " ngày đang chọn). Hãy chọn kiểu 1 việc kéo dài hoặc thu hẹp khoảng.", true);
+        return false;
+      }
+      if (items.length + totalDays > DL.MAX_ITEMS) {
+        say("Sẽ vượt giới hạn " + DL.MAX_ITEMS + " deadline (cần thêm " + totalDays + " mục). Hãy dọn việc đã xong.", true);
+        return false;
+      }
+      const undoSnap = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags() };
+      const resolvedTag = registerTagFromDraft(draft.tag);
+      const now = Date.now();
+      for (let i = 0; i < totalDays; i++) {
+        const d = DL.addDays(start, i);
+        items.push(DL.cleanItem({
+          ...draft,
+          title,
+          startDate: null,
+          date: d,
+          tag: resolvedTag,
+          done: false,
+          updatedAt: now,
+        }));
+      }
+      lastUndo = { ...undoSnap, label: "thêm " + totalDays + " deadline (" + DL.fmtDM(start) + "–" + DL.fmtDM(due) + ")", soft: true };
+      if (save()) say("Đã thêm " + totalDays + " deadline (" + DL.fmtDM(start) + "–" + DL.fmtDM(due) + ").", false, true);
       renderAll();
       return true;
     }
@@ -760,9 +913,9 @@
       if (readonly) return;
       const it = items.find(x => x.id === id);
       if (!it) return;
-      lastUndo = null;
+      lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags(), label: (done ? "đánh dấu xong \"" : "mở lại \"") + it.title + "\"", soft: true };
       if (updateItem(id, { done, doneAt: done ? Date.now() : null })) {
-        say(done ? "Đã đánh dấu hoàn thành." : "Đã mở lại deadline.");
+        say(done ? "Đã xong: " + it.title + "." : "Đã mở lại: " + it.title + ".", false, true);
       }
       renderAll();
     }
@@ -815,11 +968,25 @@
         say("Ngày không hợp lệ.", true);
         return false;
       }
-      const moved = draft.date !== it.date;
+      const rawStart = draft.startDate ? String(draft.startDate).trim() : "";
+      if (rawStart) {
+        if (!DL.validKey(rawStart)) {
+          say("Ngày bắt đầu không hợp lệ.", true);
+          return false;
+        }
+        if (rawStart > draft.date) {
+          say("Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.", true);
+          return false;
+        }
+      }
+      const startDate = rawStart && rawStart < draft.date ? rawStart : null;
+      const moved = draft.date !== it.date || startDate !== (it.startDate || null);
+      const undoSnap = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTags() };
       const resolvedTag = registerTagFromDraft(draft.tag);
-      lastUndo = null;
+      lastUndo = { ...undoSnap, label: (moved ? "dời \"" : "sửa \"") + it.title + "\"", soft: true };
       const saved = updateItem(id, {
         title,
+        startDate,
         date: draft.date,
         time: draft.time || null,
         priority: draft.priority === "urgent" ? "urgent" : "normal",
@@ -827,7 +994,7 @@
       });
       editingId = null;
       editingWhere = null;
-      if (saved) say(moved ? "Đã dời sang " + DL.fmtDM(draft.date) + "." : "Đã lưu thay đổi.");
+      if (saved) say(moved ? "Đã cập nhật lịch sang " + DL.fmtDM(draft.date) + "." : "Đã lưu thay đổi.", false, true);
       renderAll();
       return true;
     }
@@ -953,12 +1120,13 @@
       const targetDate = mode === "tomorrow"
         ? DL.addDays(T, 1)
         : DL.addDays(it.date < T ? T : it.date, 7);
+      const startDate = it.startDate ? DL.addDays(targetDate, -DL.diff(it.startDate, it.date)) : null;
       lastUndo = {
         itemsSnapshot: snapshotItems(),
         tagsSnapshot: snapshotTags(),
         label: "dời \"" + it.title + "\"",
       };
-      if (updateItem(id, { date: targetDate, done: false, doneAt: null })) {
+      if (updateItem(id, { startDate, date: targetDate, done: false, doneAt: null })) {
         say("Đã dời \"" + it.title + "\" sang " + DL.fmtDM(targetDate) + ".", false, true);
       }
       renderAll();
@@ -1033,11 +1201,7 @@
       };
       const ids = new Set(overdueItems.map(it => it.id));
       const now = Date.now();
-      items = items.map(it => {
-        if (!ids.has(it.id)) return it;
-        const keepTime = it.time && it.time >= NOW ? it.time : null;
-        return { ...it, date: T, time: keepTime, done: false, doneAt: null, updatedAt: now };
-      });
+      items = items.map(it => (ids.has(it.id) ? DL.replanTo(it, T, T, NOW, now) : it));
       if (save()) say("Đã dời " + overdueItems.length + " việc quá hạn về hôm nay (" + DL.fmtDM(T) + ").", false, true);
       renderAll();
     }
@@ -1063,14 +1227,9 @@
       const usedTags = DL.allTags(all);
       if (agendaTag && !usedTags.some(t => DL.tagKey(t) === DL.tagKey(agendaTag))) agendaTag = "";
       const list = DL.agendaList(all, f, T, NOW, agendaTag);
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return list;
-      const cleanQ = q.startsWith("#") ? q.slice(1) : q;
-      return list.filter(it => {
-        const matchTitle = it.title.toLowerCase().includes(q);
-        const matchTag = it.tag && (it.tag.toLowerCase().includes(cleanQ) || ("#" + it.tag.toLowerCase()).includes(q));
-        return matchTitle || !!matchTag;
-      });
+      if (!searchQuery.trim()) return list;
+      // Không phân biệt dấu: người dùng điện thoại thường gõ "hop" cho "Họp"
+      return list.filter(it => DL.matchesQuery(it, searchQuery));
     }
 
     // Trên điện thoại (có Web Share với file): mở bảng chia sẻ để gửi qua Zalo/AirDrop/Lưu vào Tệp;
@@ -1523,6 +1682,9 @@
         } else if (e.key === "n" || e.key === "N") {
           e.preventDefault();
           if (typeof callbacks.focusAdd === "function") callbacks.focusAdd();
+        } else if (!e.shiftKey && (e.key === "v" || e.key === "V")) {
+          e.preventDefault();
+          if (typeof callbacks.toggleCalView === "function") callbacks.toggleCalView();
         } else if (e.key === "t" || e.key === "T") {
           e.preventDefault();
           if (typeof callbacks.goToday === "function") callbacks.goToday();
@@ -1530,6 +1692,9 @@
         } else if (e.key === "/") {
           e.preventDefault();
           if (typeof callbacks.focusSearch === "function") callbacks.focusSearch();
+        } else if (e.key === "?") {
+          e.preventDefault();
+          if (typeof callbacks.openHelp === "function") callbacks.openHelp();
         }
       };
       document.addEventListener("keydown", onKey);
@@ -1704,19 +1869,21 @@
     return {
       init,
       getState: () => ({
-        T, NOW, sel, end, rangeMode, awaitEnd, view: { ...view }, readonly,
+        T, NOW, sel, end, rangeMode, awaitEnd, view: { ...view }, calView, readonly,
         agendaFilter, agendaTag, searchQuery, editingId, editingWhere,
         shareLink, lastUndo, items, data: data(),
       }),
       range,
       listOf,
+      dueListOf,
       monthStats: y => monthStats(y, data(), T, NOW),
       filteredAgenda,
       select,
       setRangePreview,
+      setCalView,
+      stepView,
       moveView,
       jumpMonth,
-      goToday,
       gotoDate,
       toggleRangeMode,
       clearRange,
@@ -1724,6 +1891,7 @@
       setAgendaTag,
       setSearchQuery,
       addItem,
+      addRangeItems,
       toggleDone,
       deleteItem,
       startEdit,
@@ -1771,11 +1939,14 @@
         toastHidden = false;
         clearTimeout(toastTimer);
         toastTimer = null;
-        if (msg && !lastUndo) {
+        // Thao tác nhẹ (thêm, xong, sửa) có Hoàn tác nhưng tự ẩn sau 8s, Ctrl/⌘ Z vẫn dùng được.
+        // Thao tác nặng (xóa, nhập, lên lại kế hoạch, dọn đã xong) giữ toast tới khi người dùng xử lý.
+        if (msg && (!lastUndo || lastUndo.soft)) {
           toastTimer = setTimeout(() => {
             toastHidden = true;
             bar.classList.remove("has-msg");
-          }, 4000);
+            bar.replaceChildren();
+          }, lastUndo ? 8000 : 4000);
         }
       }
       const show = !!(msg || lastUndo) && !toastHidden;
@@ -1848,10 +2019,16 @@
     },
     onRangePreview(r) {
       const s = ctrl.getState();
-      for (const cell of $("grid").querySelectorAll("[data-k]")) {
-        const k = cell.dataset.k;
-        cell.classList.toggle("sel", k === s.sel || k === s.end);
-        cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
+      for (const containerId of ["grid", "yearGrid"]) {
+        const box = $(containerId);
+        if (!box) continue;
+        for (const cell of box.querySelectorAll("[data-k]")) {
+          const k = cell.dataset.k;
+          cell.classList.toggle("sel", k === s.sel || k === s.end);
+          cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
+          cell.classList.toggle("rng-start", !!(r && k === r[0]));
+          cell.classList.toggle("rng-end", !!(r && k === r[1]));
+        }
       }
       $("appRoot").dataset.range = r || s.rangeMode ? "1" : "0";
       renderRangeModule();
@@ -1947,7 +2124,7 @@
     $("btnNew").hidden = s.readonly;
     $("btnImport").hidden = s.readonly;
     $("btnTags").hidden = s.readonly;
-    $("readonlyLbl").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("readonlyLbl").textContent = s.readonly ? "Thoát xem trước" : "Xem trước bản chia sẻ";
     $("btnReadonly").setAttribute("aria-pressed", s.readonly ? "true" : "false");
     $("clearSearch").hidden = !s.searchQuery;
     const datalistTags = dedupeTagsByKey(ctrl.getTags().map(t => t.name).concat(DL.allTags(s.data)));
@@ -1956,6 +2133,10 @@
     const root = $("appRoot");
     root.dataset.mob = mobTab;
     root.dataset.range = ctrl.range() || s.rangeMode ? "1" : "0";
+    root.dataset.calView = s.calView;
+    $("btnViewMonth").setAttribute("aria-pressed", s.calView === "month" ? "true" : "false");
+    $("btnViewYear").setAttribute("aria-pressed", s.calView === "year" ? "true" : "false");
+    $("skipToCal").setAttribute("href", s.calView === "year" ? "#yearGrid" : "#grid");
     const searchShown = !!(isSearchOpen || s.searchQuery);
     root.dataset.search = searchShown ? "1" : "0";
     $("btnMobSearch").setAttribute("aria-expanded", searchShown ? "true" : "false");
@@ -1964,8 +2145,10 @@
       $(id).setAttribute("aria-pressed", mobTab === tab ? "true" : "false");
     }
     const badge = $("dockAgendaBadge");
-    badge.hidden = !sm.todo;
-    badge.textContent = sm.todo > 99 ? "99+" : String(sm.todo);
+    // Badge khớp đúng một con số đang hiện trên màn: số Quá hạn (đỏ) nếu có, không thì số 7 ngày tới (trung tính).
+    const badgeN = sm.overdue > 0 ? sm.overdue : sm.soon;
+    badge.hidden = !badgeN;
+    badge.textContent = badgeN > 99 ? "99+" : String(badgeN);
     badge.classList.toggle("ov", sm.overdue > 0);
     $("dockAgenda").setAttribute("aria-label", "Danh sách việc, " + sm.todo + " việc cần làm" + (sm.overdue ? ", " + sm.overdue + " quá hạn" : ""));
     $("dockNew").hidden = s.readonly;
@@ -1975,7 +2158,7 @@
     if (document.activeElement !== mobGoto) mobGoto.value = s.sel;
     $("mobBtnImport").hidden = s.readonly;
     $("mobBtnTags").hidden = s.readonly;
-    $("mobReadonlyLbl").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("mobReadonlyLbl").textContent = s.readonly ? "Thoát xem trước" : "Xem trước bản chia sẻ";
     $("mobBtnReadonly").setAttribute("aria-pressed", s.readonly ? "true" : "false");
   }
 
@@ -2119,11 +2302,11 @@
     return { box: el("div", { class: "time-box" }, inp, btn), input: inp, button: btn };
   }
 
-  function renderDenseRow(it, where, showDate) {
+  function renderDenseRow(it, where, showDate, contextDate = null) {
     const s = ctrl.getState();
     if (!s.readonly && s.editingId === it.id && s.editingWhere === where) {
       if (!editDraft || editDraft._id !== it.id) {
-        editDraft = { _id: it.id, title: it.title, date: it.date, time: it.time || "", priority: it.priority, tag: it.tag };
+        editDraft = { _id: it.id, title: it.title, startDate: it.startDate || "", date: it.date, time: it.time || "", priority: it.priority, tag: it.tag };
       }
       const editTag = el("input", { type: "text", list: "tagList", value: editDraft.tag, oninput: e => { editDraft.tag = e.target.value; } });
       const editErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
@@ -2141,6 +2324,7 @@
           novalidate: true,
           onsubmit: e => {
             e.preventDefault();
+            clearEditErr();
             const pt = parseTypedTime(editDraft.time);
             if (!pt.ok) {
               setTimeInvalid(editTimeBox.input, true);
@@ -2150,8 +2334,15 @@
               editTimeBox.input.focus();
               return;
             }
+            if (editDraft.startDate && editDraft.startDate > editDraft.date) {
+              editErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
+              editErr.hidden = false;
+              ctrl.say(editErr.textContent, true);
+              return;
+            }
             if (ctrl.saveEdit(it.id, {
               title: editDraft.title,
+              startDate: editDraft.startDate || null,
               date: editDraft.date,
               time: pt.value || null,
               priority: editDraft.priority,
@@ -2164,8 +2355,12 @@
             el("input", { type: "text", value: editDraft.title, maxlength: String(DL.TITLE_MAX), oninput: e => { editDraft.title = e.target.value; } })
           ),
           el("div", { class: "cf-fld" },
-            el("label", { text: "Ngày" }),
-            el("input", { type: "date", value: editDraft.date, oninput: e => { editDraft.date = e.target.value; } })
+            el("label", { text: "Từ ngày (tùy chọn)" }),
+            el("input", { type: "date", value: editDraft.startDate, oninput: e => { editDraft.startDate = e.target.value; clearEditErr(); } })
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { text: "Đến ngày" }),
+            el("input", { type: "date", value: editDraft.date, oninput: e => { editDraft.date = e.target.value; clearEditErr(); } })
           ),
           el("div", { class: "cf-fld" },
             el("label", { text: "Giờ" }),
@@ -2203,6 +2398,8 @@
       else if (today) cls.push("today");
       if (urg) cls.push("urg");
     }
+    const actsOpen = !s.readonly && openActsId === it.id;
+    if (actsOpen) cls.push("acts-open");
     const rowAttrs = { class: cls.join(" "), "data-id": it.id };
     if (it.tag) rowAttrs.style = typeVars(it.tag);
     return el("li", rowAttrs,
@@ -2223,27 +2420,67 @@
           it.priority === "urgent" && !it.done ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
           el("span", { class: "dttl", text: it.title })
         ),
-        (showDate || b || it.tag) ? el("div", { class: "dl2" },
-          showDate ? el("button", {
-            type: "button",
-            class: "djump",
-            text: DL.shortDow(it.date) + " " + DL.fmtDM(it.date),
-            onclick: () => {
-              if (isMobile()) mobTab = "cal";
-              ctrl.gotoDate(it.date);
-              if (isMobile()) requestAnimationFrame(() => $("inspectorModule").scrollIntoView({ behavior: "smooth", block: "start" }));
-            },
-          }) : null,
-          badgeNode(b),
-          it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
-        ) : null,
-        !s.readonly ? el("div", { class: "dacts" },
+        (() => {
+          const sp = it.startDate ? DL.spanInfo(it, contextDate || it.date) : null;
+          const hasSpanChip = sp && sp.isSpan && sp.role !== "outside" && !!contextDate;
+          const roleText = hasSpanChip ? (sp.role === "start" ? "Bắt đầu" : sp.role === "end" ? "Hạn chót" : "Ngày " + sp.dayIndex + "/" + sp.totalDays) : "";
+          const dateText = it.startDate ? (DL.fmtDM(it.startDate) + " → " + DL.fmtDM(it.date)) : (DL.shortDow(it.date) + " " + DL.fmtDM(it.date));
+          if (!showDate && !b && !it.tag && !it.startDate) return null;
+          return el("div", { class: "dl2" },
+            showDate ? el("button", {
+              type: "button",
+              class: "djump",
+              text: dateText,
+              onclick: () => {
+                if (isMobile()) mobTab = "cal";
+                ctrl.gotoDate(it.date);
+                if (isMobile()) requestAnimationFrame(() => $("inspectorModule").scrollIntoView({ behavior: "smooth", block: "start" }));
+              },
+            }) : (it.startDate ? el("span", { class: "d-span-range", text: dateText }) : null),
+            hasSpanChip ? el("span", { class: "d-span-chip role-" + sp.role, text: roleText }) : null,
+            badgeNode(b),
+            it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
+          );
+        })(),
+        !s.readonly ? el("div", { class: "dacts", id: "acts-" + where + "-" + it.id },
           !it.done ? el("button", { type: "button", class: "micro", title: "Dời sang mai (M)", text: "Mai", onclick: () => ctrl.rescheduleItem(it.id, "tomorrow") }) : null,
           !it.done ? el("button", { type: "button", class: "micro", title: "+1 tuần (W)", text: "+1 tuần", onclick: () => ctrl.rescheduleItem(it.id, "plus7") }) : null,
           el("button", { type: "button", class: "micro", title: "Sửa (E)", text: "Sửa", onclick: () => { editDraft = null; ctrl.startEdit(it.id, where); } }),
           el("button", { type: "button", class: "micro del", title: "Xóa (Del)", text: "Xóa", onclick: () => ctrl.deleteItem(it.id) })
         ) : null
-      )
+      ),
+      // Mobile: 4 nút 44px luôn hiện làm mỗi dòng cao ~130px; gom vào một nút "⋯" mở hàng thao tác tại chỗ.
+      !s.readonly ? el("button", {
+        type: "button",
+        class: "dmore",
+        "aria-label": "Thao tác: " + it.title,
+        "aria-expanded": actsOpen ? "true" : "false",
+        "aria-controls": "acts-" + where + "-" + it.id,
+        onclick: e => {
+          const li = e.currentTarget.closest("li.ditem");
+          const open = !li.classList.contains("acts-open");
+          document.querySelectorAll("li.ditem.acts-open").forEach(n => {
+            n.classList.remove("acts-open");
+            n.querySelector(".dmore")?.setAttribute("aria-expanded", "false");
+          });
+          openActsId = open ? it.id : null;
+          li.classList.toggle("acts-open", open);
+          e.currentTarget.setAttribute("aria-expanded", open ? "true" : "false");
+          if (open) {
+            // Chặn chạm vào hàng nút trong 350ms đầu: chạm đúp vào "⋯" không thể rơi trúng nút nào
+            const acts = li.querySelector(".dacts");
+            if (acts) {
+              acts.classList.add("arming");
+              setTimeout(() => acts.classList.remove("arming"), 350);
+            }
+            // Chỉ cuộn khi hàng nút thực sự bị dock che; cuộn đúng phần bị che, không cuộn khi đã thấy
+            const dock = $("mobDock");
+            const dockTop = dock && dock.getClientRects().length ? dock.getBoundingClientRect().top : window.innerHeight;
+            const overlap = li.getBoundingClientRect().bottom + 8 - dockTop;
+            if (overlap > 0) window.scrollBy({ top: overlap, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          }
+        },
+      }, svgIcon("more", 18)) : null
     );
   }
 
@@ -2329,116 +2566,224 @@
     );
   }
 
-  function renderGrid() {
-    const s = ctrl.getState();
-    const first = new Date(s.view.y, s.view.m, 1);
-    const totalDays = new Date(s.view.y, s.view.m + 1, 0).getDate();
-    const rows = Math.ceil((first.getDay() + totalDays) / 7);
-    const cellCount = rows * 7;
-    const startKey = DL.key(new Date(s.view.y, s.view.m, 1 - first.getDay()));
-    const r = ctrl.range();
+  function renderYearGrid(s, r) {
+    const yg = $("yearGrid");
+    yg.classList.toggle("is-range-mode", s.rangeMode);
+    const stats = ctrl.monthStats(s.view.y);
+    const yearPrefix = s.view.y + "-";
+    const focusKey = s.sel.startsWith(yearPrefix) ? s.sel : (s.T.startsWith(yearPrefix) ? s.T : yearPrefix + "01-01");
+    const cards = [];
 
-    const prevDate = new Date(s.view.y, s.view.m - 1, 1);
-    const nextDate = new Date(s.view.y, s.view.m + 1, 1);
-    const calPrevBtn = $("calPrev");
-    calPrevBtn.replaceChildren(svgIcon("prev", 14), el("span", { text: "T" + (prevDate.getMonth() + 1) }));
-    calPrevBtn.setAttribute("aria-label", "Tháng trước: Tháng " + (prevDate.getMonth() + 1) + ", " + prevDate.getFullYear());
-    const mpBtn = $("btnMonthPicker");
-    mpBtn.replaceChildren(el("span", { text: "Tháng " + (s.view.m + 1) + ", " + s.view.y }), chevronIcon(14));
-    mpBtn.setAttribute("aria-label", "Chọn tháng và năm, đang xem Tháng " + (s.view.m + 1) + " năm " + s.view.y);
-    const calNextBtn = $("calNext");
-    calNextBtn.replaceChildren(el("span", { text: "T" + (nextDate.getMonth() + 1) }), svgIcon("next", 14));
-    calNextBtn.setAttribute("aria-label", "Tháng sau: Tháng " + (nextDate.getMonth() + 1) + ", " + nextDate.getFullYear());
-    const monthPrefix = s.view.y + "-" + DL.pad(s.view.m + 1);
-    const monthCount = s.data.filter(it => it.date.startsWith(monthPrefix)).length;
-    $("calModCount").textContent = isMobile()
-      ? monthCount + " việc trong tháng" + (s.rangeMode ? "" : " · vuốt để đổi")
-      : monthCount + " việc trong tháng";
-    if (!mpEl.hidden) renderMonthPicker();
+    for (let m = 0; m < 12; m++) {
+      const st = stats[m];
+      const first = new Date(s.view.y, m, 1);
+      const firstDow = first.getDay();
+      const totalDays = new Date(s.view.y, m + 1, 0).getDate();
+      const cells = [];
+      for (let p = 0; p < firstDow; p++) {
+        cells.push(el("span", { class: "ycell-pad", "aria-hidden": "true" }));
+      }
+      for (let day = 1; day <= totalDays; day++) {
+        const k = s.view.y + "-" + DL.pad(m + 1) + "-" + DL.pad(day);
+        const list = DL.sortDay(ctrl.listOf(k));
+        const info = DL.dayInfo(list, s.T, s.NOW);
+        const hasSpan = list.some(it => !!it.startDate);
+        const cls = ["ycell"];
+        if (k === s.T) cls.push("today");
+        if (k === s.sel || k === s.end) cls.push("sel");
+        if (r && k >= r[0] && k <= r[1]) cls.push("rng");
+        if (r && k === r[0]) cls.push("rng-start");
+        if (r && k === r[1]) cls.push("rng-end");
+        if (list.length) cls.push("has-items");
+        if (hasSpan) cls.push("has-span");
+        if (info.overdue) cls.push("has-ov");
 
-    const keys = [];
-    for (let i = 0; i < cellCount; i++) keys.push(DL.addDays(startKey, i));
-
-    let focusKey = keys[0];
-    if (keys.includes(s.sel)) focusKey = s.sel;
-    else if (keys.includes(s.T)) focusKey = s.T;
-    else {
-      const firstOfMonth = monthPrefix + "-01";
-      if (keys.includes(firstOfMonth)) focusKey = firstOfMonth;
-    }
-
-    const grid = $("grid");
-    grid.classList.toggle("is-range-mode", s.rangeMode);
-    grid.replaceChildren();
-
-    for (const k of keys) {
-      const d = DL.parse(k);
-      const list = DL.sortDay(ctrl.listOf(k));
-      const info = DL.dayInfo(list, s.T, s.NOW);
-
-      const cls = ["cell"];
-      if (d.getMonth() !== s.view.m) cls.push("other");
-      if (k === s.T) cls.push("today");
-      if (k === s.sel || k === s.end) cls.push("sel");
-      if (r && k >= r[0] && k <= r[1]) cls.push("rng");
-
-      const rowEls = list.slice(0, 3).map(it => {
-        const ov = !it.done && DL.isOverdue(it, s.T, s.NOW);
-        const urg = it.priority === "urgent" && !it.done;
-        const rc = ["c-row"];
-        if (it.done) rc.push("done");
-        else if (ov) rc.push("ov");
-        if (urg) rc.push("urg");
-        return el("span", { class: rc.join(" "), style: typeVars(it.tag) },
-          ov ? warnIcon(11) : null,
-          it.time ? el("span", { class: "tm", text: it.time }) : null,
-          el("span", { class: "tx", text: it.title }),
-          urg ? el("span", { class: "gp", text: "Gấp" }) : null,
-          ov && it.tag ? el("span", { class: "tdot" }) : null
-        );
-      });
-
-      grid.append(
-        el("button", {
+        cells.push(el("button", {
           type: "button",
           class: cls.join(" "),
           "data-k": k,
           tabindex: k === focusKey ? "0" : "-1",
-          "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : "") + (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
+          "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
           "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
           "aria-current": k === s.T ? "date" : false,
           onclick: e => ctrl.select(k, e.shiftKey),
         },
-          el("span", { class: "c-head" },
-            el("span", { class: "c-num", text: d.getDate() }),
-            el("span", { style: "display:inline-flex;align-items:center;gap:4px;" },
-              info.overdue ? el("span", { class: "c-ov", text: "!" + info.overdue }) : null,
-              !s.readonly ? el("span", {
-                class: "c-add",
-                "aria-hidden": "true",
-                "data-no-drag": "true",
-                title: "Thêm vào " + DL.fmtDM(k),
-                onclick: e => {
-                  e.stopPropagation();
-                  ctrl.select(k, false);
-                  focusAdd();
-                },
-              }, svgIcon("plus", 12)) : null
-            )
-          ),
-          list.length ? el("span", { class: "c-rows", "aria-hidden": "true" },
-            rowEls,
-            list.length > 3 ? el("span", { class: "c-more", text: "+" + (list.length - 3) + " mục khác" }) : null
-          ) : null,
-          list.length ? el("span", { class: "c-dots", "aria-hidden": "true" },
+          el("span", { class: "ynum", text: String(day) }),
+          list.length ? el("span", { class: "ydots", "aria-hidden": "true" },
             list.slice(0, 3).map(it => el("span", {
-              class: "cd" + (it.done ? " done" : DL.isOverdue(it, s.T, s.NOW) ? " ov" : ""),
+              class: "ydot" + (it.done ? " done" : DL.isOverdue(it, s.T, s.NOW) ? " ov" : "") + (it.startDate ? " span" : ""),
               style: typeVars(it.tag),
-            })),
-            list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null
+            }))
           ) : null
-        )
-      );
+        ));
+      }
+
+      cards.push(el("section", { class: "ymonth" + (st.hasToday ? " is-current" : ""), "data-m": String(m) },
+        el("div", { class: "ymonth-hd" },
+          el("button", {
+            type: "button",
+            class: "ymonth-btn",
+            title: "Mở Tháng " + (m + 1) + ", " + s.view.y,
+            onclick: () => ctrl.jumpMonth(s.view.y, m),
+          },
+            el("span", { text: "Tháng " + (m + 1) }),
+            st.hasToday ? el("span", { class: "mb-now", title: "Tháng hiện tại" }) : null
+          ),
+          el("span", { class: "ymonth-meta" },
+            st.overdue ? el("span", { class: "c-ov", text: "!" + st.overdue }) : null,
+            st.total ? el("span", { text: st.total + " việc" }) : null
+          )
+        ),
+        el("div", { class: "ydows", "aria-hidden": "true" },
+          ["CN", "T2", "T3", "T4", "T5", "T6", "T7"].map(d => el("span", { text: d }))
+        ),
+        el("div", { class: "ydays" }, cells)
+      ));
+    }
+    yg.replaceChildren(...cards);
+  }
+
+  function renderGrid() {
+    const s = ctrl.getState();
+    const r = ctrl.range();
+    const isYear = s.calView === "year";
+    const dowsEl = document.querySelector(".cal-dows");
+    if (dowsEl) dowsEl.hidden = isYear;
+    $("grid").hidden = isYear;
+    $("yearGrid").hidden = !isYear;
+
+    const calPrevBtn = $("calPrev");
+    const mpBtn = $("btnMonthPicker");
+    const calNextBtn = $("calNext");
+
+    if (isYear) {
+      calPrevBtn.replaceChildren(svgIcon("prev", 14), el("span", { text: String(s.view.y - 1) }));
+      calPrevBtn.setAttribute("aria-label", "Năm trước: " + (s.view.y - 1));
+      mpBtn.replaceChildren(el("span", { text: "Năm " + s.view.y }), chevronIcon(14));
+      mpBtn.setAttribute("aria-label", "Chọn tháng và năm, đang xem năm " + s.view.y);
+      calNextBtn.replaceChildren(el("span", { text: String(s.view.y + 1) }), svgIcon("next", 14));
+      calNextBtn.setAttribute("aria-label", "Năm sau: " + (s.view.y + 1));
+      const yearPrefix = s.view.y + "-";
+      const yearCount = s.data.filter(it => it.date.startsWith(yearPrefix)).length;
+      $("calModCount").textContent = isMobile()
+        ? yearCount + " việc trong năm" + (s.rangeMode ? "" : " · vuốt để đổi")
+        : yearCount + " việc trong năm";
+      if (!mpEl.hidden) renderMonthPicker();
+      renderYearGrid(s, r);
+    } else {
+      const first = new Date(s.view.y, s.view.m, 1);
+      const totalDays = new Date(s.view.y, s.view.m + 1, 0).getDate();
+      const rows = Math.ceil((first.getDay() + totalDays) / 7);
+      const cellCount = rows * 7;
+      const startKey = DL.key(new Date(s.view.y, s.view.m, 1 - first.getDay()));
+
+      const prevDate = new Date(s.view.y, s.view.m - 1, 1);
+      const nextDate = new Date(s.view.y, s.view.m + 1, 1);
+      calPrevBtn.replaceChildren(svgIcon("prev", 14), el("span", { text: "T" + (prevDate.getMonth() + 1) }));
+      calPrevBtn.setAttribute("aria-label", "Tháng trước: Tháng " + (prevDate.getMonth() + 1) + ", " + prevDate.getFullYear());
+      mpBtn.replaceChildren(el("span", { text: "Tháng " + (s.view.m + 1) + ", " + s.view.y }), chevronIcon(14));
+      mpBtn.setAttribute("aria-label", "Chọn tháng và năm, đang xem Tháng " + (s.view.m + 1) + " năm " + s.view.y);
+      calNextBtn.replaceChildren(el("span", { text: "T" + (nextDate.getMonth() + 1) }), svgIcon("next", 14));
+      calNextBtn.setAttribute("aria-label", "Tháng sau: Tháng " + (nextDate.getMonth() + 1) + ", " + nextDate.getFullYear());
+      const monthPrefix = s.view.y + "-" + DL.pad(s.view.m + 1);
+      const monthCount = s.data.filter(it => it.date.startsWith(monthPrefix)).length;
+      $("calModCount").textContent = isMobile()
+        ? monthCount + " việc trong tháng" + (s.rangeMode ? "" : " · vuốt để đổi")
+        : monthCount + " việc trong tháng";
+      if (!mpEl.hidden) renderMonthPicker();
+
+      const keys = [];
+      for (let i = 0; i < cellCount; i++) keys.push(DL.addDays(startKey, i));
+
+      let focusKey = keys[0];
+      if (keys.includes(s.sel)) focusKey = s.sel;
+      else if (keys.includes(s.T)) focusKey = s.T;
+      else {
+        const firstOfMonth = monthPrefix + "-01";
+        if (keys.includes(firstOfMonth)) focusKey = firstOfMonth;
+      }
+
+      const grid = $("grid");
+      grid.classList.toggle("is-range-mode", s.rangeMode);
+      grid.replaceChildren();
+
+      for (const k of keys) {
+        const d = DL.parse(k);
+        const list = DL.sortDay(ctrl.listOf(k));
+        const info = DL.dayInfo(list, s.T, s.NOW);
+
+        const cls = ["cell"];
+        if (d.getMonth() !== s.view.m) cls.push("other");
+        if (k === s.T) cls.push("today");
+        if (k === s.sel || k === s.end) cls.push("sel");
+        if (r && k >= r[0] && k <= r[1]) cls.push("rng");
+        if (r && k === r[0]) cls.push("rng-start");
+        if (r && k === r[1]) cls.push("rng-end");
+
+        const rowEls = list.slice(0, 3).map(it => {
+          const ov = !it.done && DL.isOverdue(it, s.T, s.NOW);
+          const urg = it.priority === "urgent" && !it.done;
+          const sp = it.startDate ? DL.spanInfo(it, k) : null;
+          const rc = ["c-row"];
+          if (it.done) rc.push("done");
+          else if (ov) rc.push("ov");
+          if (urg) rc.push("urg");
+          if (sp && sp.isSpan) rc.push("is-span", "is-span-" + sp.role);
+          const spanTag = sp && sp.isSpan
+            ? (sp.role === "start" ? "BĐ" : sp.role === "end" ? "Hạn" : sp.dayIndex + "/" + sp.totalDays)
+            : "";
+          return el("span", { class: rc.join(" "), style: typeVars(it.tag) },
+            ov ? warnIcon(11) : null,
+            it.time ? el("span", { class: "tm", text: it.time }) : null,
+            el("span", { class: "tx", text: it.title }),
+            spanTag ? el("span", { class: "c-span-idx", text: spanTag }) : null,
+            urg ? el("span", { class: "gp", text: "Gấp" }) : null,
+            ov && it.tag ? el("span", { class: "tdot" }) : null
+          );
+        });
+
+        grid.append(
+          el("button", {
+            type: "button",
+            class: cls.join(" "),
+            "data-k": k,
+            tabindex: k === focusKey ? "0" : "-1",
+            "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : "") + (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
+            "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
+            "aria-current": k === s.T ? "date" : false,
+            onclick: e => ctrl.select(k, e.shiftKey),
+          },
+            el("span", { class: "c-head" },
+              el("span", { class: "c-num", text: d.getDate() }),
+              el("span", { style: "display:inline-flex;align-items:center;gap:4px;" },
+                info.overdue ? el("span", { class: "c-ov", text: "!" + (info.overdue > 9 ? "9+" : info.overdue) }) : null,
+                !s.readonly ? el("span", {
+                  class: "c-add",
+                  "aria-hidden": "true",
+                  "data-no-drag": "true",
+                  title: "Thêm vào " + DL.fmtDM(k),
+                  onclick: e => {
+                    e.stopPropagation();
+                    ctrl.select(k, false);
+                    focusAdd();
+                  },
+                }, svgIcon("plus", 12)) : null
+              )
+            ),
+            list.length ? el("span", { class: "c-rows", "aria-hidden": "true" },
+              rowEls,
+              list.length > 3 ? el("span", { class: "c-more", text: "+" + (list.length - 3) + " mục khác" }) : null
+            ) : null,
+            list.length ? el("span", { class: "c-dots", "aria-hidden": "true" },
+              list.slice(0, 3).map(it => el("span", {
+                class: "cd" + (it.done ? " done" : DL.isOverdue(it, s.T, s.NOW) ? " ov" : ""),
+                style: typeVars(it.tag),
+              })),
+              list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null
+            ) : null
+          )
+        );
+      }
     }
 
     const tags = dedupeTagsByKey(DL.allTags(s.data));
@@ -2480,6 +2825,7 @@
     else mobHint = "";
     const footMob = el("div", { class: "foot-mob" },
       el("span", { text: mobHint }),
+      r && !s.readonly ? el("button", { type: "button", class: "cbtn sm cbtn-pri", text: "Đặt deadline", onclick: () => openQuickAdd(false, r) }) : null,
       r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctrl.clearRange() }) : null,
       s.rangeMode ? el("button", { type: "button", class: "cbtn sm", text: "Tắt đếm", onclick: () => ctrl.toggleRangeMode() }) : null
     );
@@ -2497,7 +2843,10 @@
     const mod = $("inspectorModule");
     const off = DL.diff(s.T, s.sel);
     const rel = off === 0 ? "Hôm nay" : off > 0 ? "Còn " + off + " ngày" : "Qua " + (-off) + " ngày";
-    const dayList = DL.sortDay(ctrl.listOf(s.sel));
+    const fullDayList = DL.sortDay(ctrl.listOf(s.sel));
+    // Hôm nay: việc đã quá giờ đã có ở mục Quá hạn, ở đây chỉ còn một dòng tóm tắt dẫn tới đó (không liệt kê hai lần).
+    const ovToday = s.sel === s.T && !s.readonly ? fullDayList.filter(it => DL.isOverdue(it, s.T, s.NOW)) : [];
+    const dayList = ovToday.length ? fullDayList.filter(it => !ovToday.includes(it)) : fullDayList;
 
     let form = null;
     if (!s.readonly) {
@@ -2510,9 +2859,34 @@
         onChange: v => { addDraft.time = v; },
         onClearErr: clearInspErr,
       });
+      const draftEmpty = () => !addDraft.title.trim() && !addDraft.startDate && !addDraft.time && !addDraft.tag.trim() && addDraft.priority !== "urgent";
       form = el("form", {
-        class: "insp-add-form",
+        class: "insp-add-form" + (inspAddOpen || !draftEmpty() ? " open" : ""),
         novalidate: true,
+        // Mở rộng khi focus vào form; thu lại khi focus rời đi mà chưa nhập gì (không đụng tới khi đang mở đồng hồ chọn giờ).
+        onfocusin: e => {
+          const f = e.currentTarget;
+          // Focus vào ô tên trống chưa mở rộng (giữ danh sách của ngày trong tầm nhìn); gõ chữ hoặc focus ô khác mới mở.
+          if (e.target.id === "inspAddTitle" && draftEmpty()) return;
+          if (!f.classList.contains("open")) {
+            inspAddOpen = true;
+            f.classList.add("open");
+            // Ở 960–1599px Chi tiết ngày tự cuộn: kéo cả nút Thêm vào tầm nhìn khi form vừa mở ra
+            requestAnimationFrame(() => f.scrollIntoView({ block: "nearest" }));
+          }
+        },
+        onfocusout: e => {
+          const f = e.currentTarget;
+          setTimeout(() => {
+            if (!f.isConnected || f.contains(document.activeElement) || document.querySelector("dialog[open]") || !draftEmpty()) return;
+            inspAddOpen = false;
+            f.classList.remove("open");
+          }, 0);
+        },
+        // Bấm nút trong form (chip nhãn, nút giờ) không lấy focus khỏi ô nhập, tránh form thu lại giữa cú bấm trên Safari.
+        onmousedown: e => {
+          if (e.target.closest && e.target.closest("button") && !e.target.closest(".time-pick-btn")) e.preventDefault();
+        },
         onsubmit: e => {
           e.preventDefault();
           const pt = parseTypedTime(addDraft.time);
@@ -2524,28 +2898,62 @@
             inspTimeBox.input.focus();
             return;
           }
+          if (addDraft.startDate && addDraft.startDate > s.sel) {
+            inspErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
+            inspErr.hidden = false;
+            ctrl.say(inspErr.textContent, true);
+            return;
+          }
           const ok = ctrl.addItem({
             title: addDraft.title,
+            startDate: addDraft.startDate || null,
             time: pt.value || null,
             priority: addDraft.priority,
             tag: addDraft.tag,
           }, s.sel, "day");
           if (ok) {
             resetAddDraft();
+            // Thêm xong: thu form lại để thấy ngay việc vừa thêm, làm nổi dòng mới trong giây lát
+            inspAddOpen = false;
+            const st = ctrl.getState();
+            const newest = st.data.reduce((a, b) => (b.updatedAt >= (a ? a.updatedAt : -1) ? b : a), null);
             render();
             focusAdd();
+            if (newest) {
+              const row = document.querySelector('#inspectorModule li.ditem[data-id="' + (window.CSS && CSS.escape ? CSS.escape(newest.id) : newest.id) + '"]');
+              if (row) {
+                row.classList.add("just-added");
+                row.scrollIntoView({ block: "nearest" });
+                setTimeout(() => row.classList.remove("just-added"), 1600);
+              }
+            }
           }
         },
       },
-        el("div", { class: "cf-fld full" },
+        el("div", { class: "cf-fld full cf-title" },
           el("label", { for: "inspAddTitle", text: "Thêm vào " + DL.fmtDM(s.sel) }),
           el("input", {
             type: "text",
             id: "inspAddTitle",
-            placeholder: "Tên việc cần làm...",
+            placeholder: "Tên việc, Enter để thêm",
             value: addDraft.title,
             maxlength: String(DL.TITLE_MAX),
-            oninput: e => { addDraft.title = e.target.value; },
+            oninput: e => {
+              addDraft.title = e.target.value;
+              const f = e.target.form;
+              if (f && !f.classList.contains("open") && e.target.value.trim()) {
+                inspAddOpen = true;
+                f.classList.add("open");
+                f.scrollIntoView({ block: "nearest" });
+              }
+            },
+            // Enter gửi form kể cả khi nút Thêm đang ẩn (form thu gọn)
+            onkeydown: e => {
+              if (e.key === "Enter" && !e.isComposing) {
+                e.preventDefault();
+                e.currentTarget.form.requestSubmit();
+              }
+            },
           })
         ),
         el("div", { class: "cf-fld" },
@@ -2559,7 +2967,17 @@
             el("option", { value: "urgent", text: "Gấp", selected: addDraft.priority === "urgent" })
           )
         ),
-        el("div", { class: "cf-fld full" },
+        el("div", { class: "cf-fld" },
+          el("label", { for: "inspAddStart", text: "Từ ngày (tùy chọn)" }),
+          el("input", {
+            type: "date",
+            id: "inspAddStart",
+            max: s.sel,
+            value: addDraft.startDate,
+            oninput: e => { addDraft.startDate = e.target.value; clearInspErr(); },
+          })
+        ),
+        el("div", { class: "cf-fld" },
           el("label", { for: "inspAddTag", text: "Nhãn" }),
           tagInp
         ),
@@ -2574,7 +2992,7 @@
     mod.replaceChildren(
       el("div", { class: "mod-head" },
         el("h2", { text: "Chi tiết ngày" }),
-        el("span", { class: "c-more", text: dayList.length + " việc" }),
+        el("span", { class: "c-more", text: fullDayList.length + " việc" }),
         !s.readonly ? el("button", {
           type: "button",
           class: "cbtn cbtn-pri insp-qa",
@@ -2583,14 +3001,24 @@
       ),
       el("div", { class: "mod-body" },
         el("p", { class: "insp-date", text: DL.longFmt(s.sel) }),
-        el("div", { class: "insp-rel" + (off < 0 ? " past" : ""), text: rel }),
+        // Đỏ chỉ khi ngày đã qua còn việc chưa xong (quá hạn thật); ngày đã qua trống chỉ nhạt đi.
+        el("div", { class: "insp-rel" + (off < 0 ? (fullDayList.some(it => !it.done) ? " past ov" : " past") : ""), text: rel }),
         el("p", { class: "insp-meta", text: "Ngày thứ " + DL.dayOfYear(s.sel) + " · Tuần ISO " + DL.isoWeek(s.sel) }),
         form,
+        ovToday.length ? el("button", {
+          type: "button",
+          class: "ov-summary",
+          onclick: () => { const p = $("pillOverdue"); if (p) p.click(); },
+        }, warnIcon(14), el("span", { text: ovToday.length + " việc đã quá giờ" }), el("span", { class: "ov-summary-go", text: "Xem ở Quá hạn" })) : null,
         dayList.length
-          ? el("ul", { class: "dlist", "data-where": "day" }, dayList.map(it => renderDenseRow(it, "day", false)))
-          : el("div", { class: "empty-box", "data-where": "day", tabindex: "-1", text: "Chưa có deadline trong ngày này." })
+          ? el("ul", { class: "dlist", "data-where": "day" }, dayList.map(it => renderDenseRow(it, "day", false, s.sel)))
+          : (ovToday.length ? null : el("div", { class: "empty-box", "data-where": "day", tabindex: "-1", text: "Chưa có deadline trong ngày này." }))
       )
     );
+    const body = mod.querySelector(".mod-body");
+    const syncMore = () => body.classList.toggle("more-below", body.scrollHeight - body.scrollTop - body.clientHeight > 4);
+    body.addEventListener("scroll", syncMore, { passive: true });
+    syncMore();
   }
 
   function renderRangeModule() {
@@ -2601,22 +3029,115 @@
     let rangeContent;
     if (r) {
       const n = DL.diff(r[0], r[1]);
+      const spanDays = n + 1;
       const w = Math.floor(n / 7);
       const d = n % 7;
-      const list = [];
-      for (let i = 0; i <= n && list.length < 500; i++) list.push(...ctrl.listOf(DL.addDays(r[0], i)));
-      const sorted = DL.sortAgenda(list);
+      const sorted = DL.sortAgenda(s.data.filter(it => DL.overlapsRange(it, r[0], r[1])));
+
+      let rangeForm = null;
+      if (!s.readonly) {
+        const rcErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
+        const clearRcErr = () => { rcErr.hidden = true; rcErr.textContent = ""; };
+        const rcTag = el("input", { type: "text", id: "rcTag", list: "tagList", placeholder: "vd: công-việc", value: rangeDraft.tag, oninput: e => { rangeDraft.tag = e.target.value; } });
+        const rcTimeBox = buildTimeBox({
+          id: "rcTime",
+          value: rangeDraft.time,
+          onChange: v => { rangeDraft.time = v; },
+          onClearErr: clearRcErr,
+        });
+        const overBatch = spanDays > DL.MAX_BATCH_DAYS;
+        if (overBatch && rangeDraft.mode === "daily") rangeDraft.mode = "span";
+        rangeForm = el("form", {
+          id: "rangeCreateForm",
+          class: "compact-form range-add-box",
+          novalidate: true,
+          onsubmit: e => {
+            e.preventDefault();
+            clearRcErr();
+            const pt = parseTypedTime(rangeDraft.time);
+            if (!pt.ok) {
+              setTimeInvalid(rcTimeBox.input, true);
+              rcErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
+              rcErr.hidden = false;
+              ctrl.say(rcErr.textContent, true);
+              rcTimeBox.input.focus();
+              return;
+            }
+            const ok = ctrl.addRangeItems({
+              title: rangeDraft.title,
+              time: pt.value || null,
+              priority: rangeDraft.priority,
+              tag: rangeDraft.tag,
+            }, r[0], r[1], rangeDraft.mode);
+            if (ok) {
+              resetRangeDraft();
+              render();
+            } else if (lastStatusMsg) {
+              rcErr.textContent = lastStatusMsg;
+              rcErr.hidden = false;
+            }
+          },
+        },
+          el("div", { class: "cf-fld full" },
+            el("label", { for: "rcTitle", text: "Đặt deadline cho khoảng " + DL.fmtDM(r[0]) + " → " + DL.fmtDM(r[1]) }),
+            el("input", {
+              type: "text",
+              id: "rcTitle",
+              placeholder: "Tên việc cho khoảng này...",
+              value: rangeDraft.title,
+              maxlength: String(DL.TITLE_MAX),
+              oninput: e => { rangeDraft.title = e.target.value; clearRcErr(); },
+            })
+          ),
+          el("div", { class: "cf-fld full" },
+            el("label", { for: "rcMode", text: "Kiểu tạo" }),
+            el("select", { id: "rcMode", onchange: e => { rangeDraft.mode = e.target.value; clearRcErr(); } },
+              el("option", { value: "span", text: "1 việc kéo dài (" + DL.fmtDM(r[0]) + " → " + DL.fmtDM(r[1]) + ")", selected: rangeDraft.mode !== "daily" }),
+              el("option", {
+                value: "daily",
+                text: overBatch
+                  ? "Mỗi ngày 1 việc (tối đa " + DL.MAX_BATCH_DAYS + " ngày)"
+                  : "Mỗi ngày 1 việc (" + spanDays + " mục)",
+                disabled: overBatch,
+                selected: rangeDraft.mode === "daily",
+              })
+            )
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { for: "rcTime", text: "Giờ" }),
+            rcTimeBox.box
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { for: "rcPri", text: "Mức" }),
+            el("select", { id: "rcPri", onchange: e => { rangeDraft.priority = e.target.value; } },
+              el("option", { value: "normal", text: "Thường", selected: rangeDraft.priority !== "urgent" }),
+              el("option", { value: "urgent", text: "Gấp", selected: rangeDraft.priority === "urgent" })
+            )
+          ),
+          el("div", { class: "cf-fld full" },
+            el("label", { for: "rcTag", text: "Nhãn" }),
+            rcTag
+          ),
+          el("div", { class: "full" }, tagChips(rangeDraft, rcTag)),
+          rcErr,
+          el("div", { class: "full" },
+            el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm vào khoảng")
+          )
+        );
+      }
+
       rangeContent = el("div", {},
         el("div", { class: "range-readout" },
           el("strong", { text: n + " ngày · " + [w ? w + " tuần" : "", d || !w ? d + " ngày" : ""].filter(Boolean).join(" ") }),
-          el("span", { text: (n + 1) + " ngày tính cả hai đầu · " + DL.fmt(r[0]) + " đến " + DL.fmt(r[1]) })
+          el("span", { text: spanDays + " ngày tính cả hai đầu · " + DL.fmt(r[0]) + " đến " + DL.fmt(r[1]) })
         ),
+        rangeForm,
         sorted.length
           ? el("ul", { class: "dlist", "data-where": "range", style: "max-height:240px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
           : el("div", { class: "empty-box", "data-where": "range", tabindex: "-1", text: "Không có deadline trong khoảng này." })
       );
     } else {
-      rangeContent = el("div", { class: "empty-box", text: "Kéo chuột qua các ô lịch để đếm nhanh số ngày, số tuần và liệt kê deadline trong khoảng." });
+      rangeContent = el("div", { class: "empty-box", text: "Kéo chuột qua các ô lịch để đếm nhanh số ngày, số tuần và đặt deadline theo khoảng." });
     }
 
     let shareEl = null;
@@ -2656,7 +3177,7 @@
             type: "button",
             class: "micro",
             "aria-pressed": s.rangeMode ? "true" : "false",
-            text: s.rangeMode ? "Đang chọn" : "Bật đếm",
+            text: s.rangeMode ? "Đang đếm" : "Đếm khoảng",
             onclick: () => {
               if (isMobile() && !s.rangeMode) mobTab = "cal";
               ctrl.toggleRangeMode();
@@ -2671,8 +3192,9 @@
 
   function renderMonthsStrip() {
     const s = ctrl.getState();
-    $("yearHeading").textContent = "Mật độ năm " + s.view.y;
+    if (s.calView === "year") return;
     const stats = ctrl.monthStats(s.view.y);
+    $("yearHeading").textContent = "Mật độ năm " + s.view.y;
     const maxTotal = Math.max(1, ...stats.map(x => x.total));
     $("mstripGrid").replaceChildren(...stats.map(st => {
       const pct = Math.round((st.total / maxTotal) * 100);
@@ -2719,6 +3241,10 @@
 
   function stepMonth(delta) {
     const s = ctrl.getState();
+    if (s.calView === "year") {
+      ctrl.stepView(delta);
+      return;
+    }
     if (!isMobile() || s.rangeMode) {
       ctrl.moveView(delta);
       return;
@@ -2748,7 +3274,15 @@
       () => { qaErr.hidden = true; }
     );
   });
-  $("qaDate").addEventListener("change", e => { addDraft.date = e.target.value; });
+  function syncQaRangeUI() {
+    const sd = $("qaStartDate").value;
+    const ed = $("qaDate").value;
+    $("qaDateLbl").textContent = sd ? "Đến ngày" : "Ngày";
+    const isRange = !!(sd && ed && sd < ed);
+    $("qaRangeModeWrap").hidden = !isRange;
+  }
+  $("qaStartDate").addEventListener("change", e => { addDraft.startDate = e.target.value; qaErr.hidden = true; syncQaRangeUI(); });
+  $("qaDate").addEventListener("change", e => { addDraft.date = e.target.value; qaErr.hidden = true; syncQaRangeUI(); });
   $("qaPriority").addEventListener("change", e => { addDraft.priority = e.target.value; });
   qaTag.addEventListener("input", e => { addDraft.tag = e.target.value; });
 
@@ -2763,14 +3297,23 @@
     const kb = Math.max(0, Math.round(window.innerHeight - window.visualViewport.height));
     qaDlg.style.setProperty("--kb-inset", kb + "px");
   }
-  function openQuickAdd(reopening = false) {
+  function openQuickAdd(reopening = false, rangeOverride = null) {
     const s = ctrl.getState();
     if (s.readonly || qaDlg.open) return;
     if (!reopening) captureFocus();
+    if (Array.isArray(rangeOverride) && rangeOverride.length === 2) {
+      addDraft.startDate = rangeOverride[0];
+      addDraft.date = rangeOverride[1];
+    } else if (!reopening) {
+      addDraft.startDate = "";
+    }
     $("qaTitle").value = addDraft.title;
-    const dateVal = reopening && addDraft.date ? addDraft.date : (s.sel || s.T);
+    $("qaStartDate").value = addDraft.startDate || "";
+    const dateVal = (Array.isArray(rangeOverride) && rangeOverride[1]) || (reopening && addDraft.date) ? addDraft.date : (s.sel || s.T);
     $("qaDate").value = dateVal;
     addDraft.date = dateVal;
+    $("qaRangeMode").value = "span";
+    syncQaRangeUI();
     $("qaTime").value = addDraft.time;
     setTimeInvalid($("qaTime"), false);
     $("qaPriority").value = addDraft.priority === "urgent" ? "urgent" : "normal";
@@ -2786,6 +3329,7 @@
 
   $("qaForm").addEventListener("submit", e => {
     e.preventDefault();
+    const startDate = $("qaStartDate").value;
     const date = $("qaDate").value;
     const pt = parseTypedTime($("qaTime").value);
     if (!pt.ok) {
@@ -2795,12 +3339,27 @@
       $("qaTime").focus();
       return;
     }
-    const ok = ctrl.addItem({
+    if (startDate && !DL.validKey(startDate)) {
+      qaErr.textContent = "Ngày bắt đầu không hợp lệ.";
+      qaErr.hidden = false;
+      $("qaStartDate").focus();
+      return;
+    }
+    if (startDate && startDate > date) {
+      qaErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
+      qaErr.hidden = false;
+      $("qaStartDate").focus();
+      return;
+    }
+    const draftPayload = {
       title: $("qaTitle").value,
       time: pt.value || null,
       priority: $("qaPriority").value === "urgent" ? "urgent" : "normal",
       tag: qaTag.value,
-    }, date, "day");
+    };
+    const ok = startDate && startDate < date
+      ? ctrl.addRangeItems(draftPayload, startDate, date, $("qaRangeMode").value)
+      : ctrl.addItem({ ...draftPayload, startDate: null }, date, "day");
     if (!ok) {
       qaErr.textContent = lastStatusMsg || "Không thêm được deadline.";
       qaErr.hidden = false;
@@ -2809,8 +3368,8 @@
     }
     resetAddDraft();
     qaDlg.close();
-    const v = ctrl.getState().view;
-    if (date.slice(0, 7) !== v.y + "-" + DL.pad(v.m + 1)) ctrl.gotoDate(date);
+    const st = ctrl.getState();
+    if (st.calView === "month" && date.slice(0, 7) !== st.view.y + "-" + DL.pad(st.view.m + 1)) ctrl.gotoDate(date);
     else render();
   });
   $("qaCancel").addEventListener("click", () => qaDlg.close());
@@ -3638,6 +4197,8 @@
   $("calPrev").addEventListener("click", () => { closeMonthPicker(false); stepMonth(-1); });
   $("calNext").addEventListener("click", () => { closeMonthPicker(false); stepMonth(1); });
   $("calToday").addEventListener("click", () => { closeMonthPicker(false); ctrl.goToday(); });
+  $("btnViewMonth").addEventListener("click", () => { closeMonthPicker(false); ctrl.setCalView("month"); });
+  $("btnViewYear").addEventListener("click", () => { closeMonthPicker(false); ctrl.setCalView("year"); });
   $("btnToday").addEventListener("click", () => {
     closeMonthPicker(false);
     if (isMobile()) mobTab = "cal";
@@ -3657,6 +4218,34 @@
   $("btnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
   $("btnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
   $("btnTags").addEventListener("click", () => openTagManager($("btnTags")));
+
+  // Thẻ Chi tiết ngày đổi chiều cao theo cửa sổ: cập nhật lại dấu "còn việc bên dưới"
+  window.addEventListener("resize", () => {
+    const b = document.querySelector("#inspectorModule .mod-body");
+    if (b) b.classList.toggle("more-below", b.scrollHeight - b.scrollTop - b.clientHeight > 4);
+  }, { passive: true });
+
+  // ---- Phím tắt & mẹo (phím ?) ----
+  function openHelp() {
+    const dlg = $("helpDialog");
+    if (dlg.open) return;
+    if (toolsPop.open) toolsPop.open = false;
+    captureFocus();
+    dlg.showModal();
+  }
+  $("helpDialog").addEventListener("close", restoreDialogFocus);
+  $("btnHelp").addEventListener("click", () => openHelp());
+  $("mobBtnHelp").addEventListener("click", () => openHelp());
+  $("kbdHintMore").addEventListener("click", () => openHelp());
+  // Bỏ qua phần đầu trang: đưa focus thẳng vào ô ngày đang chọn của lưới
+  $("skipToCal").addEventListener("click", e => {
+    e.preventDefault();
+    const isYear = ctrl.getState().calView === "year";
+    const cell = isYear
+      ? (document.querySelector('#yearGrid .ycell[tabindex="0"]') || document.querySelector("#yearGrid .ycell"))
+      : (document.querySelector('#grid .cell[tabindex="0"]') || document.querySelector("#grid .cell"));
+    if (cell) { cell.focus({ preventScroll: true }); cell.scrollIntoView({ block: "nearest" }); }
+  });
 
   $("globalSearch").addEventListener("input", e => {
     if (isMobile() && e.target.value.trim()) mobTab = "agenda";
@@ -3728,46 +4317,50 @@
 
   // ---- Điều hướng bàn phím, kéo chọn khoảng & vuốt mobile ----
   const gridEl = $("grid");
-  gridEl.addEventListener("keydown", e => {
-    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    const s = ctrl.getState();
-    const k = DL.addDays(e.shiftKey && s.end ? s.end : s.sel, step);
-    refocus = ['#grid [data-k="' + k + '"]'];
-    ctrl.select(k, e.shiftKey);
-  });
+  const yearGridEl = $("yearGrid");
+  function bindCalGridNav(elGrid, itemSel) {
+    elGrid.addEventListener("keydown", e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      const s = ctrl.getState();
+      const k = DL.addDays(e.shiftKey && s.end ? s.end : s.sel, step);
+      refocus = [itemSel + '[data-k="' + k + '"]'];
+      ctrl.select(k, e.shiftKey);
+    });
+    ctrl.bindGridDrag(elGrid, { onDragEnd: () => render() });
 
-  ctrl.bindGridDrag(gridEl, { onDragEnd: () => render() });
-
-  let swipe = null;
-  let suppressClick = false;
-  gridEl.addEventListener("pointerdown", e => {
-    if (e.pointerType !== "touch" || ctrl.getState().rangeMode) return;
-    if (swipe && swipe.id !== e.pointerId) { swipe = null; return; }
-    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  });
-  gridEl.addEventListener("pointerup", e => {
-    if (!swipe || e.pointerId !== swipe.id) return;
-    const dx = e.clientX - swipe.x;
-    const dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) < 48 || Math.abs(dx) <= 1.4 * Math.abs(dy)) return;
-    suppressClick = true;
-    setTimeout(() => { suppressClick = false; }, 40);
-    stepMonth(dx < 0 ? 1 : -1);
-  });
-  gridEl.addEventListener("pointercancel", () => { swipe = null; });
-  gridEl.addEventListener("click", e => {
-    if (!suppressClick) return;
-    e.preventDefault();
-    e.stopPropagation();
-  }, true);
+    let swipe = null;
+    let suppressClick = false;
+    elGrid.addEventListener("pointerdown", e => {
+      if (e.pointerType !== "touch" || ctrl.getState().rangeMode) return;
+      if (swipe && swipe.id !== e.pointerId) { swipe = null; return; }
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    elGrid.addEventListener("pointerup", e => {
+      if (!swipe || e.pointerId !== swipe.id) return;
+      const dx = e.clientX - swipe.x;
+      const dy = e.clientY - swipe.y;
+      swipe = null;
+      if (Math.abs(dx) < 48 || Math.abs(dx) <= 1.4 * Math.abs(dy)) return;
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 40);
+      stepMonth(dx < 0 ? 1 : -1);
+    });
+    elGrid.addEventListener("pointercancel", () => { swipe = null; });
+    elGrid.addEventListener("click", e => {
+      if (!suppressClick) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  }
+  bindCalGridNav(gridEl, "#grid .cell");
+  bindCalGridNav(yearGridEl, "#yearGrid .ycell");
 
   ctrl.bindShortcuts({
     focusAdd: () => {
       const cell = document.activeElement && document.activeElement.closest
-        ? document.activeElement.closest("#grid .cell[data-k]")
+        ? document.activeElement.closest("#grid .cell[data-k], #yearGrid .ycell[data-k]")
         : null;
       if (cell && cell.dataset.k) {
         const st = ctrl.getState();
@@ -3778,10 +4371,24 @@
       focusAdd();
     },
     startEdit: (id, where) => { editDraft = null; ctrl.startEdit(id, where); },
-    goToday: () => ctrl.goToday(),
+    openHelp: () => openHelp(),
+    goToday: () => {
+      const inGrid = document.activeElement && document.activeElement.closest && document.activeElement.closest("#grid, #yearGrid");
+      const isYear = ctrl.getState().calView === "year";
+      ctrl.goToday();
+      // Focus đang ở lưới thì đi theo ô hôm nay, tránh viền focus nằm ở ô cũ
+      if (inGrid) {
+        const selStr = isYear
+          ? '#yearGrid .ycell[data-k="' + ctrl.getState().T + '"]'
+          : '#grid .cell[data-k="' + ctrl.getState().T + '"]';
+        const cell = document.querySelector(selStr);
+        if (cell) cell.focus({ preventScroll: true });
+      }
+    },
     focusSearch,
     prevMonth: () => { closeMonthPicker(false); stepMonth(-1); },
     nextMonth: () => { closeMonthPicker(false); stepMonth(1); },
+    toggleCalView: () => { closeMonthPicker(false); ctrl.setCalView(ctrl.getState().calView === "year" ? "month" : "year"); },
     onEscape: (inInput, active) => {
       if (closeMonthPicker(true)) return;
       if (closeTools(true)) return;
@@ -3798,7 +4405,14 @@
         if (btn && !btn.hidden) btn.focus();
         return;
       }
+      // Esc trong ô thêm ở Chi tiết ngày: trả focus về ô ngày đang chọn thay vì rơi về đầu trang
+      const fromInspAdd = inInput && active.closest && active.closest(".insp-add-form");
       if (inInput && active.blur) active.blur();
+      if (fromInspAdd) {
+        const isYear = ctrl.getState().calView === "year";
+        const cell = document.querySelector(isYear ? '#yearGrid .ycell[tabindex="0"]' : '#grid .cell[tabindex="0"]');
+        if (cell) cell.focus({ preventScroll: true });
+      }
       if (ctrl.getState().editingId) ctrl.cancelEdit();
       else if (ctrl.range()) ctrl.clearRange();
     },
@@ -3839,14 +4453,22 @@
       if (v === "auto") localStorage.removeItem(THEME_KEY);
       else localStorage.setItem(THEME_KEY, v);
     } catch { /* chỉ áp dụng cho phiên này */ }
+    // Tắt transition trong lúc đổi theme: không để chữ tối nằm trên nền tối ~150ms
+    document.documentElement.classList.add("theme-switching");
     if (v === "auto") document.documentElement.removeAttribute("data-theme");
     else document.documentElement.setAttribute("data-theme", v);
     onThemeChanged();
+    setTimeout(() => document.documentElement.classList.remove("theme-switching"), 50);
   }
   for (const b of document.querySelectorAll("[data-theme-val]")) {
     b.addEventListener("click", () => setTheme(b.dataset.themeVal));
   }
-  mqDark.addEventListener("change", () => { if (themePref === "auto") onThemeChanged(); });
+  mqDark.addEventListener("change", () => {
+    if (themePref !== "auto") return;
+    document.documentElement.classList.add("theme-switching");
+    onThemeChanged();
+    setTimeout(() => document.documentElement.classList.remove("theme-switching"), 50);
+  });
   window.addEventListener("storage", e => {
     if (e.key !== THEME_KEY) return;
     setTheme(e.newValue === "light" || e.newValue === "dark" ? e.newValue : "auto");

@@ -10,6 +10,7 @@
   const SOON_DAYS = 7;
   const MAX_ITEMS = 2000;
   const MAX_TAGS = 60;
+  const MAX_BATCH_DAYS = 60;
   const TITLE_MAX = 500;
   const TAG_MAX = 24;
   const ID_MAX = 64;
@@ -50,6 +51,20 @@
   function normalizeTagName(s) {
     return String(s || "").trim().replace(/\s+/g, " ").replace(/^#+/, "").slice(0, TAG_MAX).trim();
   }
+  // Gấp chữ để tìm kiếm: bỏ dấu tiếng Việt (NFD), đ → d, chữ thường. "Họp" và "hop" khớp nhau.
+  function fold(s) {
+    return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "d").toLowerCase();
+  }
+  // Khớp truy vấn với tên việc hoặc nhãn; "#" đầu truy vấn chỉ nhắm tới nhãn.
+  function matchesQuery(it, q) {
+    const fq = fold(q).trim();
+    if (!fq) return true;
+    const tagOnly = fq.startsWith("#");
+    const needle = tagOnly ? fq.slice(1) : fq;
+    const tag = fold(it.tag);
+    if (tagOnly) return !!tag && tag.includes(needle);
+    return fold(it.title).includes(needle) || (!!tag && tag.includes(needle));
+  }
   function tagKey(s) {
     const norm = normalizeTagName(s);
     if (!norm) return "";
@@ -76,9 +91,11 @@
     if (!title || !validKey(raw.date)) return null;
     const done = raw.done === true;
     const updatedAt = epoch(raw.updatedAt) ?? now;
+    const startDate = validKey(raw.startDate) && raw.startDate < raw.date ? raw.startDate : null;
     return {
       id: validId(raw.id) ? raw.id : genId(),
       title,
+      startDate,
       date: raw.date,
       time: typeof raw.time === "string" && TIME_RE.test(raw.time) ? raw.time : null,
       priority: raw.priority === "urgent" ? "urgent" : "normal",
@@ -87,6 +104,29 @@
       doneAt: done ? (epoch(raw.doneAt) ?? updatedAt) : null,
       updatedAt,
     };
+  }
+
+  // ---------- khoảng ngày của deadline ----------
+  function spansDay(it, k) {
+    if (!it || !validKey(k)) return false;
+    return it.startDate ? it.startDate <= k && k <= it.date : it.date === k;
+  }
+  function spanInfo(it, k) {
+    if (!it || !it.startDate) {
+      return { isSpan: false, totalDays: 1, dayIndex: k === it?.date ? 1 : 0, role: "single" };
+    }
+    const totalDays = diff(it.startDate, it.date) + 1;
+    if (k < it.startDate || k > it.date) {
+      return { isSpan: true, totalDays, dayIndex: 0, role: "outside" };
+    }
+    const dayIndex = diff(it.startDate, k) + 1;
+    const role = k === it.startDate ? "start" : k === it.date ? "end" : "mid";
+    return { isSpan: true, totalDays, dayIndex, role };
+  }
+  function overlapsRange(it, r0, r1) {
+    if (!it) return false;
+    const s = it.startDate || it.date;
+    return s <= r1 && it.date >= r0;
   }
 
   // Nhận { version: 2, items } hoặc mảng; trả { items, skipped (vượt MAX_ITEMS), invalid }.
@@ -190,8 +230,10 @@
   const cmpTime = (a, b) => (a.time === b.time ? 0 : a.time === null ? 1 : b.time === null ? -1 : a.time < b.time ? -1 : 1);
   const cmpPri = (a, b) => (b.priority === "urgent") - (a.priority === "urgent");
   const cmpStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  const sortDay = items => items.slice().sort((a, b) => (a.done - b.done) || (a.done ? 0 : cmpTime(a, b) || cmpPri(a, b)));
-  const sortAgenda = items => items.slice().sort((a, b) => cmpStr(a.date, b.date) || cmpTime(a, b) || cmpPri(a, b));
+  /* Trong một ngày: việc chưa xong trước; trong đó Gấp lên đầu, rồi theo giờ (không giờ xếp cuối) — cùng quy tắc với sortAgenda. */
+  const sortDay = items => items.slice().sort((a, b) => (a.done - b.done) || (a.done ? 0 : cmpPri(a, b) || cmpTime(a, b)));
+  /* Theo hạn: ngày sớm trước; trong cùng một ngày, việc Gấp lên đầu, rồi theo giờ (không giờ xếp cuối). */
+  const sortAgenda = items => items.slice().sort((a, b) => cmpStr(a.date, b.date) || cmpPri(a, b) || cmpTime(a, b));
   const sortDone = items => items.slice().sort((a, b) => ((b.doneAt || 0) - (a.doneAt || 0)) || cmpStr(b.date, a.date));
 
   // ---------- Agenda ----------
@@ -243,7 +285,8 @@
   // Dời sang ngày mới: giữ giờ, trừ khi dời về hôm nay mà giờ đã qua.
   function replanTo(item, date, today, nowHHMM, now = Date.now()) {
     const time = item.time && date === today && item.time < nowHHMM ? null : item.time;
-    return { ...item, date, time, done: false, doneAt: null, updatedAt: now };
+    const startDate = item.startDate ? addDays(date, -diff(item.startDate, item.date)) : null;
+    return { ...item, startDate, date, time, done: false, doneAt: null, updatedAt: now };
   }
 
   // ---------- bia mộ (tombstone) cho mục đã xóa ----------
@@ -285,7 +328,7 @@
   // ---------- gộp khi nhập (last-writer-wins theo từng mục) ----------
   // Quy tắc: cùng id → bản có updatedAt lớn hơn thắng; mục mới trùng nội dung (ngày+tiêu đề+giờ) bị bỏ qua;
   // bia mộ mới hơn (>=) updatedAt của mục → mục bị xóa. Kết quả không phụ thuộc thứ tự nhập và nhập lặp lại không đổi gì.
-  const dupKey = it => it.date + "|" + it.title.trim() + "|" + (it.time || "");
+  const dupKey = it => it.date + "|" + (it.startDate || "") + "|" + it.title.trim() + "|" + (it.time || "");
   function mergeItems(local, incoming, localTombs = {}, incomingTombs = {}) {
     const tombs = mergeTombs(localTombs, incomingTombs);
     const dead = it => tombs[it.id] !== undefined && tombs[it.id] >= it.updatedAt;
@@ -348,8 +391,10 @@
         const endMin = Math.min(h * 60 + m + 30, 23 * 60 + 59);
         L.push("DTSTART;TZID=" + ICS_TZ + ":" + ymd + "T" + pad(h) + pad(m) + "00",
           "DTEND;TZID=" + ICS_TZ + ":" + ymd + "T" + pad(Math.floor(endMin / 60)) + pad(endMin % 60) + "00");
+        if (it.startDate) L.push("DESCRIPTION:" + icsEsc("Khoảng thực hiện: " + fmt(it.startDate) + " - " + fmt(it.date)));
       } else {
-        L.push("DTSTART;VALUE=DATE:" + ymd, "DTEND;VALUE=DATE:" + addDays(it.date, 1).replace(/-/g, ""), "TRANSP:TRANSPARENT");
+        const startYmd = (it.startDate || it.date).replace(/-/g, "");
+        L.push("DTSTART;VALUE=DATE:" + startYmd, "DTEND;VALUE=DATE:" + addDays(it.date, 1).replace(/-/g, ""), "TRANSP:TRANSPARENT");
       }
       L.push("SUMMARY:" + icsEsc(summary));
       if (it.tag) L.push("CATEGORIES:" + icsEsc(it.tag));
@@ -364,12 +409,19 @@
   }
 
   // ---------- link chia sẻ #plan= ----------
-  const toCompact = items => ({ v: 2, d: items.map(it => [it.date, it.title, it.time || "", it.priority === "urgent" ? 1 : 0, it.tag, it.done ? 1 : 0]) });
+  const toCompact = items => ({
+    v: 2,
+    d: items.map(it => {
+      const row = [it.date, it.title, it.time || "", it.priority === "urgent" ? 1 : 0, it.tag, it.done ? 1 : 0];
+      if (it.startDate) row.push(it.startDate);
+      return row;
+    }),
+  });
   function fromCompact(payload, now = Date.now()) {
     const rows = payload && Array.isArray(payload.d) ? payload.d : [];
     return cleanV2(rows.filter(Array.isArray).map(r => ({
       date: r[0], title: r[1], time: r[2] || null, priority: r[3] === 1 ? "urgent" : "normal",
-      tag: r[4], done: r[5] === 1, doneAt: null, updatedAt: now,
+      tag: r[4], done: r[5] === 1, doneAt: null, updatedAt: now, startDate: r[6] || null,
     })), now);
   }
 
@@ -408,9 +460,10 @@
   }
 
   const DL = {
-    WD, WD_SHORT, STORE_V2, STORE_TAGS, LEGACY_V1, SOON_DAYS, MAX_ITEMS, MAX_TAGS, TITLE_MAX, TAG_MAX, TIME_RE,
+    WD, WD_SHORT, STORE_V2, STORE_TAGS, LEGACY_V1, SOON_DAYS, MAX_ITEMS, MAX_TAGS, MAX_BATCH_DAYS, TITLE_MAX, TAG_MAX, TIME_RE,
     pad, key, parse, validKey, diff, addDays, fmt, fmtDM, longFmt, shortDow, isoWeek, dayOfYear, getTodayKey, getNowHHMM,
-    genId, normalizeTagName, tagKey, normalizeHex, validHex, cleanItem, cleanV2, cleanTags, migrateV1, parseImport,
+    genId, normalizeTagName, tagKey, fold, matchesQuery, normalizeHex, validHex, cleanItem, cleanV2, cleanTags, migrateV1, parseImport,
+    spansDay, spanInfo, overlapsRange,
     isOverdue, badge, dayInfo, barSpec,
     sortDay, sortAgenda, sortDone, agendaList, summary, allTags,
     DAY_LOAD_HEAVY, openLoad, replanOptions, replanTo, TOMB_TTL, MAX_TOMBS, cleanTombs, mergeTombs, trackDeletes, dupKey, mergeItems, toICS, toCompact, fromCompact, encodePlan, decodeRaw, decodePlan,
