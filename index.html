@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F7F7F5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Deadline">
+<meta name="description" content="Lịch theo dõi deadline cá nhân ngoại tuyến">
+<title>Lịch Deadline</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css">
+<script src="logic.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="banner" id="banner" hidden></div>
+
+<div class="app" id="appRoot" data-mob="cal" data-range="0" data-search="0">
+  <header class="cmdbar">
+    <div class="cmd-main">
+      <h1 class="month-title" id="monthTitle">Tháng 11, 2026</h1>
+      <div class="nav-grp" role="group" aria-label="Điều hướng tháng">
+        <button type="button" class="nav-ico" id="btnPrev" aria-label="Tháng trước"></button>
+        <button type="button" id="btnToday">Hôm nay</button>
+        <button type="button" class="nav-ico" id="btnNext" aria-label="Tháng sau"></button>
+      </div>
+      <button type="button" class="mob-ico" id="btnMobSearch" aria-label="Tìm kiếm" aria-expanded="false" aria-controls="cmdSearch"></button>
+    </div>
+
+    <div class="cmd-search" id="cmdSearch">
+      <input type="text" id="globalSearch" placeholder="Tìm tiêu đề hoặc #nhãn (/)" aria-label="Tìm kiếm deadline">
+      <button type="button" class="cmd-clear" id="clearSearch" aria-label="Xóa tìm kiếm" hidden></button>
+    </div>
+
+    <div class="cmd-right">
+      <details class="tools-pop" id="toolsPop">
+        <summary class="cbtn" id="toolsSummary"><span>Công cụ</span></summary>
+        <div class="tools-menu">
+          <label for="gotoDate">Đi tới ngày
+            <input type="date" id="gotoDate">
+          </label>
+          <button type="button" class="tm-item" id="btnShare">Chia sẻ</button>
+          <button type="button" class="tm-item" id="btnExport">Xuất JSON</button>
+          <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
+          <button type="button" class="tm-item" id="btnReadonly">Chỉ xem</button>
+        </div>
+      </details>
+      <button type="button" class="cbtn cbtn-pri" id="btnNew"><span id="btnNewLbl">Deadline</span></button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+
+    <div class="telem" id="telemetry"></div>
+  </header>
+
+
+  <main class="bento" id="bento">
+    <aside class="rail rail-left" aria-label="Việc quá hạn và Agenda">
+      <section class="mod alert" id="overdueModule" hidden></section>
+      <section class="mod" id="agendaModule"></section>
+    </aside>
+
+    <section class="mod cal-center" aria-label="Lịch tháng">
+      <div class="mod-head">
+        <button type="button" class="mob-ico" id="calPrev" aria-label="Tháng trước"></button>
+        <h2 id="calModHeading">Tháng này</h2>
+        <span class="c-more" id="calModCount"></span>
+        <button type="button" class="mob-ico" id="calNext" aria-label="Tháng sau"></button>
+      </div>
+      <div class="cal-dows" aria-hidden="true">
+        <span>CN</span><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div class="cal-bar-foot" id="calFoot"></div>
+    </section>
+
+    <aside class="rail rail-right" aria-label="Chi tiết ngày và đếm khoảng">
+      <section class="mod" id="inspectorModule"></section>
+      <section class="mod" id="rangeModule"></section>
+      <section class="mod" id="mobToolsCard" aria-labelledby="mobToolsHeading">
+        <div class="mod-head">
+          <h2 id="mobToolsHeading">Công cụ &amp; dữ liệu</h2>
+        </div>
+        <div class="mod-body">
+          <label class="mt-lbl" for="mobGoto">Đi tới ngày</label>
+          <div class="mt-goto">
+            <input type="date" id="mobGoto">
+            <button type="button" class="cbtn" id="mobBtnGoto">Đi tới</button>
+          </div>
+          <div class="mt-list">
+            <button type="button" class="mt-item" id="mobBtnShare">Tạo link chia sẻ</button>
+            <button type="button" class="mt-item" id="mobBtnExport">Xuất JSON</button>
+            <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
+            <button type="button" class="mt-item" id="mobBtnReadonly" aria-pressed="false">Chỉ xem</button>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <section class="mstrip" aria-label="Mật độ 12 tháng">
+    <div class="mstrip-head">
+      <h2 id="yearHeading">Mật độ năm</h2>
+      <span>Thanh xanh: tỉ trọng deadline · huy hiệu đỏ: quá hạn</span>
+    </div>
+    <div class="mstrip-grid" id="mstripGrid"></div>
+  </section>
+
+  <div class="statusbar" id="statusBar" role="status" aria-live="polite"></div>
+</div>
+
+<nav class="mob-dock" id="mobDock" aria-label="Điều hướng di động">
+  <button type="button" class="dock-btn" id="dockCal" aria-pressed="true"><span class="dock-ico" id="dockCalIco"></span><span>Lịch</span></button>
+  <button type="button" class="dock-btn" id="dockAgenda" aria-pressed="false"><span class="dock-ico" id="dockAgendaIco"><span class="dock-badge" id="dockAgendaBadge" hidden></span></span><span>Agenda</span></button>
+  <button type="button" class="dock-new" id="dockNew"><span>Mới</span></button>
+  <button type="button" class="dock-btn" id="dockTools" aria-pressed="false"><span class="dock-ico" id="dockToolsIco"></span><span>Công cụ</span></button>
+</nav>
+
+<dialog id="quickAddDialog" class="qa-sheet" aria-label="Thêm deadline">
+  <div class="qa-grip" aria-hidden="true"></div>
+  <form id="qaForm" class="qa-form" novalidate>
+    <div class="cf-fld">
+      <label for="qaTitle">Tên việc</label>
+      <input type="text" id="qaTitle" placeholder="Tên việc cần làm..." autocomplete="off" enterkeyhint="done">
+    </div>
+    <div class="qa-row">
+      <div class="cf-fld">
+        <label for="qaDate">Ngày</label>
+        <input type="date" id="qaDate">
+      </div>
+      <div class="cf-fld">
+        <label for="qaTime">Giờ</label>
+        <input type="time" id="qaTime">
+      </div>
+    </div>
+    <div class="qa-row">
+      <div class="cf-fld">
+        <label for="qaPriority">Mức</label>
+        <select id="qaPriority">
+          <option value="normal">Thường</option>
+          <option value="urgent">Gấp</option>
+        </select>
+      </div>
+      <div class="cf-fld">
+        <label for="qaTag">Nhãn</label>
+        <input type="text" id="qaTag" list="tagList" placeholder="vd: công-việc" autocomplete="off">
+      </div>
+    </div>
+    <div id="qaChips"></div>
+    <p class="qa-err" id="qaErr" role="alert" hidden></p>
+    <div class="qa-actions">
+      <button type="submit" class="cbtn cbtn-pri" id="qaSubmit">Thêm deadline</button>
+      <button type="button" class="cbtn" id="qaCancel">Hủy</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="tagList"></datalist>
+
+<dialog id="importDialog" aria-labelledby="importTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="importTitle">Nhập JSON</h2>
+    <p id="importStats"></p>
+    <p class="dlg-note">Gộp giữ lịch hiện tại, chỉ thêm mới hoặc cập nhật mục trùng id nếu bản trong file mới hơn.</p>
+    <p id="importWarn" class="warn"></p>
+    <p id="importSkip" class="warn" hidden></p>
+    <div class="dlg-actions">
+      <button type="submit" value="merge" id="importMerge" class="cbtn cbtn-pri">Gộp</button>
+      <button type="submit" value="replace" class="cbtn">Thay thế toàn bộ</button>
+      <button type="submit" value="cancel" class="cbtn">Hủy</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirmDialog" aria-labelledby="confirmTitle">
+  <form method="dialog" class="dlg">
+    <h2 id="confirmTitle">Xác nhận</h2>
+    <p>Có thể khôi phục bằng nút Hoàn tác sau khi xóa.</p>
+    <div class="dlg-actions">
+      <button type="submit" value="ok" id="confirmOk" class="cbtn cbtn-red">Xóa</button>
+      <button type="submit" value="cancel" class="cbtn">Hủy</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

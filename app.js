@@ -1,0 +1,1944 @@
+/* Lịch Deadline — Calm Workspace PWA. Cần logic.js (window.DL). */
+(function () {
+  "use strict";
+
+  const DL = window.DL;
+  if (!DL) throw new Error("app.js requires window.DL (logic.js)");
+
+  const $ = id => document.getElementById(id);
+
+  function el(tag, attrs = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [a, v] of Object.entries(attrs)) {
+      if (v === false || v == null) continue;
+      if (a === "class") node.className = v;
+      else if (a === "text") node.textContent = v;
+      else if (a === "html") node.innerHTML = v;
+      else if (a.startsWith("on")) node.addEventListener(a.slice(2), v);
+      else node.setAttribute(a, v === true ? "" : String(v));
+    }
+    for (const k of kids.flat(Infinity)) {
+      if (k != null && k !== false) node.append(k);
+    }
+    return node;
+  }
+
+  function svgIcon(name, size = 16) {
+    const ns = "http://www.w3.org/2000/svg";
+    const s = document.createElementNS(ns, "svg");
+    s.setAttribute("width", String(size));
+    s.setAttribute("height", String(size));
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("fill", "none");
+    s.setAttribute("stroke", "currentColor");
+    s.setAttribute("stroke-width", "2");
+    s.setAttribute("stroke-linecap", "round");
+    s.setAttribute("stroke-linejoin", "round");
+    s.setAttribute("aria-hidden", "true");
+    const paths = {
+      prev: ["M15 18l-6-6 6-6"],
+      next: ["M9 18l6-6-6-6"],
+      plus: ["M12 5v14", "M5 12h14"],
+      search: ["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "M21 21l-4.35-4.35"],
+      calendar: ["M3 9h18", "M8 2v4", "M16 2v4", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"],
+      share: ["M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "M16 6l-4-4-4 4", "M12 2v13"],
+      download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3"],
+      upload: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12"],
+      undo: ["M3 7v6h6", "M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"],
+      close: ["M18 6L6 18", "M6 6l12 12"],
+      sliders: ["M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6"],
+      check: ["M20 6L9 17l-5-5"],
+    };
+    for (const d of paths[name] || []) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      s.append(p);
+    }
+    return s;
+  }
+
+  function pathIcon(paths, size) {
+    const ns = "http://www.w3.org/2000/svg";
+    const s = document.createElementNS(ns, "svg");
+    s.setAttribute("width", String(size));
+    s.setAttribute("height", String(size));
+    s.setAttribute("viewBox", "0 0 24 24");
+    s.setAttribute("fill", "none");
+    s.setAttribute("stroke", "currentColor");
+    s.setAttribute("stroke-width", "2.2");
+    s.setAttribute("stroke-linecap", "round");
+    s.setAttribute("stroke-linejoin", "round");
+    s.setAttribute("aria-hidden", "true");
+    for (const d of paths) {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      s.append(p);
+    }
+    return s;
+  }
+  const warnIcon = size => pathIcon(["M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4", "M12 17h.01"], size || 12);
+  const chevronIcon = size => pathIcon(["M6 9l6 6 6-6"], size || 14);
+  const listIcon = size => pathIcon(["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"], size || 16);
+  const eyeIcon = size => pathIcon(["M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z", "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"], size || 16);
+
+  // ---- Bảng màu phân loại theo nhãn ----
+  const PALETTE = {
+    cobalt:  { bg: "#EEF6FF", fg: "#1B5FAB", dot: "#2383E2", bd: "#CFE4FA" },
+    plum:    { bg: "#F5F0FD", fg: "#65379C", dot: "#8B5CF6", bd: "#E3D7FA" },
+    amber:   { bg: "#FDF5E9", fg: "#984F08", dot: "#D97706", bd: "#F6DFC0" },
+    emerald: { bg: "#ECF7F3", fg: "#0D6E60", dot: "#10B981", bd: "#CBECE1" },
+    rose:    { bg: "#FDF0F5", fg: "#A62B5C", dot: "#DB2777", bd: "#F6D2E0" },
+    indigo:  { bg: "#EFF2FE", fg: "#3B49B8", dot: "#4F46E5", bd: "#D5DCFB" },
+    stone:   { bg: "#F3F2EE", fg: "#4B4943", dot: "#7A7872", bd: "#E4E2DC" },
+  };
+  const HASH_ORDER = ["cobalt", "plum", "amber", "emerald", "rose", "indigo"];
+  const TAG_COLOR = {
+    "cong-viec": "cobalt",
+    "hop": "plum",
+    "tai-chinh": "amber",
+    "ca-nhan": "emerald",
+    "bao-cao": "rose",
+    "hoc-tap": "indigo",
+    "su-kien": "indigo",
+  };
+  const QUICK_TAGS = [
+    ["Công việc", "công-việc"],
+    ["Họp", "họp"],
+    ["Tài chính", "tài-chính"],
+    ["Báo cáo", "báo-cáo"],
+    ["Cá nhân", "cá-nhân"],
+    ["Học tập", "học-tập"],
+  ];
+
+  function tagKey(tag) {
+    return String(tag || "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d").replace(/Đ/g, "d")
+      .toLowerCase().trim()
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  function typeColor(tag) {
+    if (!tag) return PALETTE.stone;
+    const k = tagKey(tag);
+    if (TAG_COLOR[k]) return PALETTE[TAG_COLOR[k]];
+    let h = 0;
+    for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return PALETTE[HASH_ORDER[h % HASH_ORDER.length]];
+  }
+  function typeVars(tag) {
+    const c = typeColor(tag);
+    return "--t-bg:" + c.bg + ";--t-fg:" + c.fg + ";--t-dot:" + c.dot + ";--t-bd:" + c.bd + ";";
+  }
+  function sentence(s) {
+    const t = String(s || "").toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  function monthStats(year, items, today, nowHHMM) {
+    const out = [];
+    for (let m = 0; m < 12; m++) {
+      out.push({ m, label: "T" + (m + 1), total: 0, open: 0, overdue: 0, done: 0, hasToday: false });
+    }
+    const todayDate = DL.parse(today);
+    if (todayDate.getFullYear() === year) out[todayDate.getMonth()].hasToday = true;
+    for (const it of items) {
+      const d = DL.parse(it.date);
+      if (d.getFullYear() !== year) continue;
+      const cell = out[d.getMonth()];
+      cell.total++;
+      if (it.done) cell.done++;
+      else if (DL.isOverdue(it, today, nowHHMM)) cell.overdue++;
+      else cell.open++;
+    }
+    return out;
+  }
+
+  // ---- Trạng thái UI & focus ----
+  const mqCompact = window.matchMedia("(max-width: 959.98px)");
+  const isMobile = () => mqCompact.matches;
+
+  let mobTab = "cal";
+  const addDraft = { title: "", time: "", priority: "normal", tag: "" };
+  const resetAddDraft = () => Object.assign(addDraft, { title: "", time: "", priority: "normal", tag: "" });
+  let editDraft = null;
+  let isSearchOpen = false;
+  let toastKey = "";
+  let toastHidden = false;
+  let toastTimer = null;
+  let lastStatusMsg = "";
+  let lastFocus = null;
+  let refocus = null;
+
+  function captureFocus() {
+    const a = document.activeElement;
+    lastFocus = a instanceof HTMLElement && a !== document.body && a !== document.documentElement ? a : null;
+  }
+
+  function restoreDialogFocus() {
+    const target = lastFocus;
+    lastFocus = null;
+    if (target && target.isConnected && target.getClientRects().length > 0) {
+      target.focus();
+      return;
+    }
+    for (const sel of ["#toolsSummary", "#btnNew", "#dockTools"]) {
+      const node = document.querySelector(sel);
+      if (node && node.getClientRects().length > 0) {
+        node.focus();
+        return;
+      }
+    }
+  }
+
+  function applyFocus() {
+    if (!refocus) return;
+    const list = refocus;
+    refocus = null;
+    for (const s of list) {
+      let node = null;
+      try { node = document.querySelector(s); } catch { node = null; }
+      if (node && node.getClientRects().length > 0) {
+        node.focus();
+        return;
+      }
+    }
+  }
+
+  // ---- Gắn icon tĩnh ----
+  $("btnPrev").append(svgIcon("prev", 14));
+  $("btnNext").append(svgIcon("next", 14));
+  document.querySelector(".cmd-search").prepend(svgIcon("search", 14));
+  $("clearSearch").append(svgIcon("close", 13));
+  $("toolsSummary").append(chevronIcon(14));
+  $("btnNew").prepend(svgIcon("plus", 14));
+  $("btnShare").prepend(svgIcon("share", 14));
+  $("btnExport").prepend(svgIcon("download", 14));
+  $("btnImport").prepend(svgIcon("upload", 14));
+  $("btnMobSearch").append(svgIcon("search", 18));
+  $("calPrev").append(svgIcon("prev", 18));
+  $("calNext").append(svgIcon("next", 18));
+  $("dockCalIco").append(svgIcon("calendar", 20));
+  $("dockAgendaIco").prepend(listIcon(20));
+  $("dockToolsIco").append(svgIcon("sliders", 20));
+  $("dockNew").prepend(svgIcon("plus", 16));
+  $("mobBtnShare").prepend(svgIcon("share", 16));
+  $("mobBtnExport").prepend(svgIcon("download", 16));
+  $("mobBtnImport").prepend(svgIcon("upload", 16));
+  $("mobBtnReadonly").replaceChildren(eyeIcon(16), el("span", { id: "mobReadonlyLbl", text: "Chỉ xem" }));
+
+  const toolsPop = $("toolsPop");
+  function closeTools(shouldFocus) {
+    if (!toolsPop.open) return false;
+    toolsPop.open = false;
+    if (shouldFocus) $("toolsSummary").focus();
+    return true;
+  }
+  document.addEventListener("click", e => {
+    if (toolsPop.open && !toolsPop.contains(e.target)) closeTools(false);
+  });
+  toolsPop.querySelectorAll(".tm-item").forEach(b => b.addEventListener("click", () => closeTools(false)));
+
+  // ---- Controller ----
+  function createController(hooks) {
+    let T = DL.getTodayKey();
+    let NOW = DL.getNowHHMM();
+    let sel = T;
+    let end = null;
+    let rangeMode = false;
+    let awaitEnd = false;
+    let view = { y: DL.parse(T).getFullYear(), m: DL.parse(T).getMonth() };
+    let readonly = false;
+    let shared = [];
+    let items = [];
+    let shareLink = "";
+    let agendaFilter = "todo";
+    let agendaTag = "";
+    let searchQuery = "";
+    let editingId = null;
+    let editingWhere = null;
+    let lastUndo = null;
+    let idx = new Map();
+    let pendingImport = null;
+    let pendingConfirm = null;
+    let pointerDown = false;
+    let pendingRender = false;
+    let statusMsg = "";
+    let statusErr = false;
+
+    const notify = () => { if (typeof hooks.render === "function") hooks.render(); };
+
+    function persist(list) {
+      try {
+        localStorage.setItem(DL.STORE_V2, JSON.stringify({ version: 2, items: list }));
+        return true;
+      } catch {
+        say("Không lưu được vào trình duyệt (localStorage bị chặn hoặc đầy).", true);
+        return false;
+      }
+    }
+
+    const save = () => persist(items);
+    const data = () => (readonly ? shared : items);
+
+    function loadItems() {
+      let raw = null;
+      let legacy = null;
+      try {
+        raw = localStorage.getItem(DL.STORE_V2);
+        if (raw === null) legacy = localStorage.getItem(DL.LEGACY_V1);
+      } catch {
+        say("Trình duyệt đang chặn localStorage: dữ liệu sẽ không được lưu.", true);
+        return { items: [], note: null };
+      }
+      if (raw !== null) {
+        let r;
+        try {
+          r = DL.cleanV2(JSON.parse(raw));
+        } catch {
+          return { items: [], note: ["Dữ liệu lưu trong trình duyệt bị lỗi định dạng.", true] };
+        }
+        return {
+          items: r.items,
+          note: r.skipped ? ["Vượt giới hạn " + DL.MAX_ITEMS + " deadline: bỏ qua " + r.skipped + " mục.", true] : null,
+        };
+      }
+      if (legacy) {
+        let r = null;
+        try { r = DL.migrateV1(JSON.parse(legacy)); } catch { r = null; }
+        if (r && r.items.length) {
+          persist(r.items);
+          return {
+            items: r.items,
+            note: r.skipped
+              ? ["Đã chuyển " + r.items.length + " ghi chú cũ; bỏ qua " + r.skipped + " mục vượt giới hạn " + DL.MAX_ITEMS + ".", true]
+              : ["Đã chuyển " + r.items.length + " ghi chú cũ.", false],
+          };
+        }
+      }
+      return { items: [], note: null };
+    }
+
+    function rebuildIndex() {
+      const m = new Map();
+      for (const it of data()) {
+        const arr = m.get(it.date);
+        if (arr) arr.push(it);
+        else m.set(it.date, [it]);
+      }
+      idx = m;
+    }
+
+    function listOf(k) {
+      return idx.get(k) || [];
+    }
+
+    function range() {
+      if (!end || end === sel) return null;
+      return sel < end ? [sel, end] : [end, sel];
+    }
+
+    function say(msg, err = false, keepUndo = false) {
+      if (!keepUndo && err) lastUndo = null;
+      statusMsg = msg || "";
+      statusErr = !!err;
+      if (typeof hooks.onStatus === "function") hooks.onStatus(statusMsg, statusErr, lastUndo);
+    }
+
+    function renderAll() {
+      T = DL.getTodayKey();
+      NOW = DL.getNowHHMM();
+      pendingRender = false;
+      rebuildIndex();
+      notify();
+      if (typeof hooks.onStatus === "function") hooks.onStatus(statusMsg, statusErr, lastUndo);
+      applyFocus();
+    }
+
+    function select(k, extend = false) {
+      if (!DL.validKey(k)) return;
+      if (extend) {
+        end = k === sel ? null : k;
+        awaitEnd = false;
+      } else if (rangeMode && !awaitEnd) {
+        sel = k;
+        end = null;
+        awaitEnd = true;
+      } else if (rangeMode && awaitEnd) {
+        end = k === sel ? null : k;
+        awaitEnd = false;
+      } else {
+        sel = k;
+        end = null;
+        awaitEnd = false;
+      }
+      const d = DL.parse(k);
+      if (d.getFullYear() !== view.y || d.getMonth() !== view.m) {
+        view = { y: d.getFullYear(), m: d.getMonth() };
+      }
+      renderAll();
+    }
+
+    function setRangePreview(anchor, target) {
+      if (!DL.validKey(anchor) || !DL.validKey(target)) return false;
+      const nextEnd = target === anchor ? null : target;
+      if (sel === anchor && end === nextEnd) return false;
+      sel = anchor;
+      end = nextEnd;
+      awaitEnd = false;
+      if (typeof hooks.onRangePreview === "function") hooks.onRangePreview(range());
+      else renderAll();
+      return true;
+    }
+
+    function moveView(delta) {
+      const d = new Date(view.y, view.m + delta, 1);
+      view = { y: d.getFullYear(), m: d.getMonth() };
+      renderAll();
+    }
+
+    function jumpMonth(y, m) {
+      view = { y, m };
+      sel = y + "-" + DL.pad(m + 1) + "-01";
+      end = null;
+      awaitEnd = false;
+      renderAll();
+    }
+
+    function goToday() {
+      T = DL.getTodayKey();
+      end = null;
+      awaitEnd = false;
+      select(T, false);
+    }
+
+    function gotoDate(k) {
+      if (!DL.validKey(k)) return;
+      end = null;
+      awaitEnd = false;
+      select(k, false);
+    }
+
+    function toggleRangeMode() {
+      rangeMode = !rangeMode;
+      awaitEnd = false;
+      if (!rangeMode) end = null;
+      renderAll();
+    }
+
+    function clearRange() {
+      end = null;
+      awaitEnd = false;
+      if (rangeMode) rangeMode = false;
+      renderAll();
+    }
+
+    function setAgendaFilter(f) {
+      agendaFilter = f;
+      renderAll();
+    }
+
+    function setAgendaTag(t) {
+      agendaTag = t;
+      renderAll();
+    }
+
+    function setSearchQuery(q, silent = false) {
+      searchQuery = q;
+      if (!silent) renderAll();
+    }
+
+    function snapshotItems() {
+      return items.map(it => ({ ...it }));
+    }
+
+    function addItem(draft, date, where) {
+      if (readonly) return false;
+      const title = (draft.title || "").trim();
+      if (!title) {
+        say("Nhập tên việc trước khi thêm.", true);
+        return false;
+      }
+      if (!DL.validKey(date)) {
+        say("Ngày không hợp lệ.", true);
+        return false;
+      }
+      if (items.length >= DL.MAX_ITEMS) {
+        say("Tối đa " + DL.MAX_ITEMS + " deadline. Hãy dọn việc đã xong.", true);
+        return false;
+      }
+      const it = DL.cleanItem({
+        ...draft,
+        title,
+        date,
+        done: false,
+        updatedAt: Date.now(),
+      });
+      items.push(it);
+      lastUndo = null;
+      if (save()) say("Đã thêm deadline " + DL.fmtDM(date) + ".");
+      if (date !== sel && where !== "agenda") sel = date;
+      renderAll();
+      return true;
+    }
+
+    function updateItem(id, patch) {
+      const i = items.findIndex(it => it.id === id);
+      if (i < 0) return false;
+      items[i] = DL.cleanItem({ ...items[i], ...patch, updatedAt: Date.now() }) || items[i];
+      return save();
+    }
+
+    function toggleDone(id, done) {
+      if (readonly) return;
+      const it = items.find(x => x.id === id);
+      if (!it) return;
+      lastUndo = null;
+      if (updateItem(id, { done, doneAt: done ? Date.now() : null })) {
+        say(done ? "Đã đánh dấu hoàn thành." : "Đã mở lại deadline.");
+      }
+      renderAll();
+    }
+
+    function deleteItem(id) {
+      if (readonly) return;
+      const it = items.find(x => x.id === id);
+      if (!it) return;
+      lastUndo = { itemsSnapshot: snapshotItems(), label: "xóa \"" + it.title + "\"" };
+      items = items.filter(x => x.id !== id);
+      if (editingId === id) {
+        editingId = null;
+        editingWhere = null;
+        editDraft = null;
+      }
+      if (save()) say("Đã xóa: " + it.title + ".", false, true);
+      renderAll();
+    }
+
+    function startEdit(id, where) {
+      if (readonly) return;
+      editingId = id;
+      editingWhere = where || "day";
+      renderAll();
+    }
+
+    function cancelEdit() {
+      editingId = null;
+      editingWhere = null;
+      renderAll();
+    }
+
+    function saveEdit(id, draft) {
+      if (readonly) return false;
+      const it = items.find(x => x.id === id);
+      if (!it) {
+        cancelEdit();
+        return false;
+      }
+      const title = (draft.title || "").trim();
+      if (!title) {
+        say("Tên việc không được để trống.", true);
+        return false;
+      }
+      if (!DL.validKey(draft.date)) {
+        say("Ngày không hợp lệ.", true);
+        return false;
+      }
+      const moved = draft.date !== it.date;
+      lastUndo = null;
+      const saved = updateItem(id, {
+        title,
+        date: draft.date,
+        time: draft.time || null,
+        priority: draft.priority === "urgent" ? "urgent" : "normal",
+        tag: (draft.tag || "").trim(),
+      });
+      editingId = null;
+      editingWhere = null;
+      if (saved) say(moved ? "Đã dời sang " + DL.fmtDM(draft.date) + "." : "Đã lưu thay đổi.");
+      renderAll();
+      return true;
+    }
+
+    function rescheduleItem(id, mode) {
+      if (readonly) return;
+      const it = items.find(x => x.id === id);
+      if (!it) return;
+      T = DL.getTodayKey();
+      const targetDate = mode === "tomorrow"
+        ? DL.addDays(T, 1)
+        : DL.addDays(it.date < T ? T : it.date, 7);
+      lastUndo = {
+        itemsSnapshot: snapshotItems(),
+        label: "dời \"" + it.title + "\"",
+      };
+      if (updateItem(id, { date: targetDate, done: false, doneAt: null })) {
+        say("Đã dời \"" + it.title + "\" sang " + DL.fmtDM(targetDate) + ".", false, true);
+      }
+      renderAll();
+    }
+
+    function rescheduleAllOverdueToday() {
+      if (readonly) return;
+      T = DL.getTodayKey();
+      NOW = DL.getNowHHMM();
+      const overdueItems = items.filter(it => DL.isOverdue(it, T, NOW));
+      if (!overdueItems.length) {
+        say("Không có việc nào đang quá hạn.");
+        return;
+      }
+      lastUndo = {
+        itemsSnapshot: snapshotItems(),
+        label: "dời " + overdueItems.length + " việc quá hạn về hôm nay",
+      };
+      const ids = new Set(overdueItems.map(it => it.id));
+      const now = Date.now();
+      items = items.map(it => {
+        if (!ids.has(it.id)) return it;
+        const keepTime = it.time && it.time >= NOW ? it.time : null;
+        return { ...it, date: T, time: keepTime, done: false, doneAt: null, updatedAt: now };
+      });
+      if (save()) say("Đã dời " + overdueItems.length + " việc quá hạn về hôm nay (" + DL.fmtDM(T) + ").", false, true);
+      renderAll();
+    }
+
+    function undoLast() {
+      if (readonly || !lastUndo) return;
+      items = DL.cleanV2(lastUndo.itemsSnapshot).items;
+      const lbl = lastUndo.label;
+      lastUndo = null;
+      if (save()) say("Đã hoàn tác " + lbl + ".");
+      renderAll();
+    }
+
+    function filteredAgenda(filterOverride) {
+      const f = filterOverride || agendaFilter;
+      const all = data();
+      const tags = DL.allTags(all);
+      if (agendaTag && !tags.includes(agendaTag)) agendaTag = "";
+      const list = DL.agendaList(all, f, T, NOW, agendaTag);
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return list;
+      const cleanQ = q.startsWith("#") ? q.slice(1) : q;
+      return list.filter(it => {
+        const matchTitle = it.title.toLowerCase().includes(q);
+        const matchTag = it.tag && (it.tag.toLowerCase().includes(cleanQ) || ("#" + it.tag.toLowerCase()).includes(q));
+        return matchTitle || !!matchTag;
+      });
+    }
+
+    function exportJSON() {
+      const list = data();
+      const blob = new Blob(
+        [JSON.stringify({ version: 2, exportedAt: Date.now(), items: list }, null, 2)],
+        { type: "application/json" }
+      );
+      const a = el("a", {
+        href: URL.createObjectURL(blob),
+        download: "deadline-" + DL.getTodayKey() + ".json",
+      });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      say("Đã xuất file JSON (" + list.length + " deadline).");
+    }
+
+    async function prepareImport(file) {
+      if (!file) return null;
+      let parsed;
+      try {
+        parsed = DL.parseImport(JSON.parse(await file.text()));
+      } catch {
+        say("File không đúng định dạng hoặc không có deadline nào hợp lệ.", true);
+        return null;
+      }
+      const merged = DL.mergeItems(items, parsed.items);
+      pendingImport = parsed;
+      const info = {
+        total: parsed.items.length,
+        added: merged.added,
+        updated: merged.updated,
+        same: merged.same,
+        currentCount: items.length,
+        skipped: parsed.skipped,
+        invalid: parsed.invalid,
+      };
+      if (typeof hooks.onOpenImport === "function") hooks.onOpenImport(info);
+      return info;
+    }
+
+    function applyImport(mode) {
+      const r = pendingImport;
+      pendingImport = null;
+      if (!r || (mode !== "merge" && mode !== "replace")) return;
+      lastUndo = { itemsSnapshot: snapshotItems(), label: "nhập JSON" };
+      if (mode === "merge") {
+        const m = DL.mergeItems(items, r.items);
+        const cut = Math.max(0, m.items.length - DL.MAX_ITEMS);
+        items = m.items.slice(0, DL.MAX_ITEMS);
+        if (save()) {
+          say(
+            "Đã gộp: " + m.added + " mới · " + m.updated + " cập nhật · " + m.same + " trùng/cũ hơn." +
+              (cut ? " Bỏ qua " + cut + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : ""),
+            !!cut,
+            true
+          );
+        }
+      } else {
+        items = r.items.slice();
+        if (save()) {
+          say(
+            "Đã thay thế toàn bộ bằng " + items.length + " deadline." +
+              (r.skipped ? " Bỏ qua " + r.skipped + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : ""),
+            !!r.skipped,
+            true
+          );
+        }
+      }
+      editingId = null;
+      editingWhere = null;
+      editDraft = null;
+      renderAll();
+    }
+
+    function requestPurgeDone() {
+      const doneList = data().filter(it => it.done);
+      if (!doneList.length) return;
+      pendingConfirm = {
+        title: "Xóa " + doneList.length + " việc đã xong?",
+        action: () => {
+          lastUndo = { itemsSnapshot: snapshotItems(), label: "dọn " + doneList.length + " việc đã xong" };
+          items = items.filter(it => !it.done);
+          if (save()) say("Đã dọn " + doneList.length + " việc đã xong.", false, true);
+          renderAll();
+        },
+      };
+      if (typeof hooks.onOpenConfirm === "function") hooks.onOpenConfirm(pendingConfirm.title);
+      else runConfirm(true);
+    }
+
+    function runConfirm(ok) {
+      const c = pendingConfirm;
+      pendingConfirm = null;
+      if (ok && c && typeof c.action === "function") c.action();
+    }
+
+    async function generateShareLink() {
+      const list = data();
+      if (!list.length) {
+        say("Chưa có deadline nào để chia sẻ.", true);
+        return "";
+      }
+      shareLink = location.href.split("#")[0] + "#plan=" + await DL.encodePlan(DL.toCompact(list));
+      if (location.protocol === "file:") {
+        say("Đang mở file cục bộ: link tạo ra chỉ dùng trên máy này. Hãy host hoặc dùng Xuất JSON để gửi máy khác.", true, true);
+      } else if (shareLink.length > 8000) {
+        say("Link khá dài (" + shareLink.length + " ký tự), một số trình duyệt có thể cắt.", true, true);
+      } else {
+        say("Đã tạo link chỉ xem (" + shareLink.length + " ký tự).", false, true);
+      }
+      renderAll();
+      return shareLink;
+    }
+
+    async function toggleReadonlyPreview() {
+      if (readonly) {
+        exitReadonly();
+        return;
+      }
+      const list = items;
+      if (!list.length) {
+        say("Chưa có dữ liệu để xem thử chế độ chỉ xem.", true);
+        return;
+      }
+      const token = await DL.encodePlan(DL.toCompact(list));
+      location.hash = "#plan=" + token;
+    }
+
+    function exitReadonly() {
+      if (location.hash.startsWith("#plan=")) {
+        history.replaceState(null, "", location.pathname + location.search);
+      }
+      applyHash();
+    }
+
+    async function applyHash() {
+      const m = location.hash.match(/^#plan=([A-Za-z0-9_-]+)$/);
+      editingId = null;
+      editingWhere = null;
+      editDraft = null;
+      if (!m) {
+        if (readonly) {
+          sel = DL.getTodayKey();
+          end = null;
+          view = { y: DL.parse(sel).getFullYear(), m: DL.parse(sel).getMonth() };
+        }
+        readonly = false;
+        shared = [];
+        if (typeof hooks.onBanner === "function") hooks.onBanner(null, false, false);
+        renderAll();
+        return;
+      }
+      try {
+        const r = await DL.decodePlan(m[1]);
+        readonly = true;
+        shared = r.items;
+        shareLink = "";
+        const today = DL.getTodayKey();
+        const first = DL.sortAgenda(shared.filter(it => !it.done && it.date >= today))[0] || DL.sortAgenda(shared)[0];
+        if (first) {
+          sel = first.date;
+          end = null;
+          view = { y: DL.parse(sel).getFullYear(), m: DL.parse(sel).getMonth() };
+        }
+        if (typeof hooks.onBanner === "function") {
+          const skipNote = r.skipped ? ", bỏ qua " + r.skipped + " mục vượt giới hạn" : "";
+          hooks.onBanner("CHỈ XEM · kế hoạch được chia sẻ (" + shared.length + " deadline" + skipNote + "). Không thể chỉnh sửa.", false, true);
+        }
+      } catch {
+        readonly = false;
+        shared = [];
+        if (typeof hooks.onBanner === "function") {
+          hooks.onBanner("Link chia sẻ bị hỏng hoặc không đọc được. Đang hiển thị lịch của bạn.", true, false);
+        }
+      }
+      renderAll();
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        say("Đã sao chép vào clipboard.", false, true);
+        return true;
+      } catch {
+        say("Chưa tự sao chép được — hãy nhấn Ctrl/Cmd+C.", true, true);
+        return false;
+      }
+    }
+
+    function bindGridDrag(gridEl, opts = {}) {
+      if (!gridEl) return () => {};
+      let active = false;
+      let anchorKey = null;
+      let lastKey = null;
+      let isDragging = false;
+      let suppressClick = false;
+      let touchDrag = false;
+
+      const onMove = e => {
+        if (!active) return;
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const cell = under && under.closest ? under.closest("[data-k]") : null;
+        if (!cell || !gridEl.contains(cell)) return;
+        const targetKey = cell.dataset.k;
+        if (!targetKey) return;
+        if (targetKey !== anchorKey) isDragging = true;
+        if (isDragging) {
+          if (e.cancelable) e.preventDefault();
+          if (targetKey !== lastKey) {
+            lastKey = targetKey;
+            setRangePreview(anchorKey, targetKey);
+          }
+        }
+      };
+
+      const cleanup = finish => {
+        if (!active) return;
+        const wasDragging = isDragging;
+        active = false;
+        isDragging = false;
+        touchDrag = false;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        gridEl.classList.remove("is-dragging");
+        if (wasDragging) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 40);
+          if (finish && typeof opts.onDragEnd === "function") opts.onDragEnd(range());
+          else if (finish) renderAll();
+        }
+      };
+
+      const onUp = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+
+      const onDown = e => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest("[data-no-drag]")) return;
+        const cell = e.target && e.target.closest ? e.target.closest("[data-k]") : null;
+        if (!cell || !gridEl.contains(cell)) return;
+        if (e.pointerType === "touch" && !rangeMode) return;
+        active = true;
+        touchDrag = e.pointerType === "touch";
+        anchorKey = cell.dataset.k;
+        lastKey = anchorKey;
+        isDragging = false;
+        gridEl.classList.add("is-dragging");
+        if (touchDrag && e.cancelable) e.preventDefault();
+        window.addEventListener("pointermove", onMove, { passive: false });
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel);
+      };
+
+      const onClickCapture = e => {
+        if (suppressClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick = false;
+        }
+      };
+
+      gridEl.addEventListener("pointerdown", onDown);
+      gridEl.addEventListener("click", onClickCapture, true);
+      return () => {
+        gridEl.removeEventListener("pointerdown", onDown);
+        gridEl.removeEventListener("click", onClickCapture, true);
+        cleanup(false);
+      };
+    }
+
+    function bindShortcuts(callbacks = {}) {
+      const onKey = e => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (document.querySelector("dialog[open]")) return;
+        const active = document.activeElement;
+        const inInput = active && active.matches && active.matches("input, textarea, select, [contenteditable]");
+        if (e.key === "Escape") {
+          if (typeof callbacks.onEscape === "function") {
+            callbacks.onEscape(inInput, active);
+            return;
+          }
+          if (inInput && active.blur) active.blur();
+          if (editingId) cancelEdit();
+          else if (end) clearRange();
+          return;
+        }
+        if (inInput) return;
+        if (e.key === "n" || e.key === "N") {
+          e.preventDefault();
+          if (typeof callbacks.focusAdd === "function") callbacks.focusAdd();
+        } else if (e.key === "t" || e.key === "T") {
+          e.preventDefault();
+          if (typeof callbacks.goToday === "function") callbacks.goToday();
+          else goToday();
+        } else if (e.key === "/") {
+          e.preventDefault();
+          if (typeof callbacks.focusSearch === "function") callbacks.focusSearch();
+        }
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }
+
+    // ---- Làm mới nền & đồng bộ đa tab ----
+    const isBusy = () => {
+      if (editingId) return true;
+      const a = document.activeElement;
+      return !!(a && a.matches && a.matches("input, select, textarea"));
+    };
+    const bgRefresh = () => {
+      if (isBusy() || pointerDown) pendingRender = true;
+      else renderAll();
+    };
+    const flushPending = () => setTimeout(() => {
+      if (pendingRender && !pointerDown && !isBusy()) renderAll();
+    }, 0);
+
+    document.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+    document.addEventListener("pointerup", () => { pointerDown = false; flushPending(); }, true);
+    document.addEventListener("pointercancel", () => { pointerDown = false; flushPending(); }, true);
+    document.addEventListener("focusout", flushPending);
+    setInterval(bgRefresh, 60000);
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") bgRefresh(); });
+    window.addEventListener("focus", bgRefresh);
+    window.addEventListener("hashchange", applyHash);
+    window.addEventListener("storage", e => {
+      if (e.key !== DL.STORE_V2 && e.key !== null) return;
+      const loaded = loadItems();
+      items = loaded.items;
+      lastUndo = null;
+      if (editingId && !items.some(it => it.id === editingId)) {
+        editingId = null;
+        editingWhere = null;
+        editDraft = null;
+      }
+      if (!readonly) bgRefresh();
+    });
+
+    function init() {
+      const boot = loadItems();
+      items = boot.items;
+      return applyHash().then(() => {
+        if (boot.note) say(boot.note[0], boot.note[1]);
+      });
+    }
+
+    return {
+      init,
+      getState: () => ({
+        T, NOW, sel, end, rangeMode, awaitEnd, view: { ...view }, readonly,
+        agendaFilter, agendaTag, searchQuery, editingId, editingWhere,
+        shareLink, lastUndo, items, data: data(),
+      }),
+      range,
+      listOf,
+      monthStats: y => monthStats(y, data(), T, NOW),
+      filteredAgenda,
+      select,
+      setRangePreview,
+      moveView,
+      jumpMonth,
+      goToday,
+      gotoDate,
+      toggleRangeMode,
+      clearRange,
+      setAgendaFilter,
+      setAgendaTag,
+      setSearchQuery,
+      addItem,
+      toggleDone,
+      deleteItem,
+      startEdit,
+      cancelEdit,
+      saveEdit,
+      rescheduleItem,
+      rescheduleAllOverdueToday,
+      undoLast,
+      exportJSON,
+      prepareImport,
+      applyImport,
+      requestPurgeDone,
+      runConfirm,
+      generateShareLink,
+      toggleReadonlyPreview,
+      exitReadonly,
+      copyText,
+      say,
+      bindGridDrag,
+      bindShortcuts,
+      renderAll,
+    };
+  }
+
+  const ctrl = createController({
+    render,
+    onStatus(msg, err, lastUndo) {
+      lastStatusMsg = msg || "";
+      const bar = $("statusBar");
+      const key = (err ? "!" : "") + (msg || "") + "|" + (lastUndo ? lastUndo.label : "");
+      if (key !== toastKey) {
+        toastKey = key;
+        toastHidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = null;
+        if (msg && !lastUndo) {
+          toastTimer = setTimeout(() => {
+            toastHidden = true;
+            bar.classList.remove("has-msg");
+          }, 4000);
+        }
+      }
+      const show = !!(msg || lastUndo) && !toastHidden;
+      bar.className = "statusbar" + (err ? " err" : "") + (show ? " has-msg" : "");
+      const nodes = [el("span", { text: msg || "Phím tắt: N thêm · T hôm nay · / tìm kiếm · kéo chuột qua lưới để đếm khoảng." })];
+      if (lastUndo) {
+        nodes.push(el("button", {
+          type: "button",
+          class: "cbtn sm",
+          onclick: () => ctrl.undoLast(),
+        }, svgIcon("undo", 13), "Hoàn tác"));
+      }
+      bar.replaceChildren(...nodes);
+    },
+    onBanner(msg, err, readonly) {
+      const b = $("banner");
+      b.replaceChildren();
+      b.className = "banner" + (err ? " err" : "");
+      if (!msg) { b.hidden = true; return; }
+      b.hidden = false;
+      b.append(
+        el("span", { text: msg }),
+        readonly
+          ? el("button", { type: "button", text: "Thoát chỉ xem", onclick: () => ctrl.exitReadonly() })
+          : el("button", { type: "button", text: "Đóng", onclick: () => { b.hidden = true; } })
+      );
+    },
+    onOpenImport(info) {
+      $("importStats").textContent = "File có " + info.total + " mục: " + info.added + " mới · " + info.updated + " cập nhật · " + info.same + " trùng/cũ hơn.";
+      $("importWarn").textContent = "Thay thế sẽ xóa " + info.currentCount + " deadline hiện có trên máy này.";
+      const skip = $("importSkip");
+      skip.hidden = !info.skipped && !info.invalid;
+      skip.textContent = [
+        info.skipped ? "Bỏ qua " + info.skipped + " mục vượt giới hạn " + DL.MAX_ITEMS + "." : "",
+        info.invalid ? "Bỏ qua " + info.invalid + " mục lỗi." : "",
+      ].filter(Boolean).join(" ");
+      const dlg = $("importDialog");
+      dlg.returnValue = "";
+      dlg.showModal();
+      $("importMerge").focus();
+    },
+    onOpenConfirm(title) {
+      captureFocus();
+      $("confirmTitle").textContent = title;
+      const dlg = $("confirmDialog");
+      dlg.returnValue = "";
+      dlg.showModal();
+      $("confirmOk").focus();
+    },
+    onRangePreview(r) {
+      const s = ctrl.getState();
+      for (const cell of $("grid").querySelectorAll("[data-k]")) {
+        const k = cell.dataset.k;
+        cell.classList.toggle("sel", k === s.sel || k === s.end);
+        cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
+      }
+      $("appRoot").dataset.range = r || s.rangeMode ? "1" : "0";
+      renderRangeModule();
+    },
+  });
+
+  function renderCmdBar() {
+    const s = ctrl.getState();
+    const sm = DL.summary(s.data, s.T, s.NOW);
+    const doneCnt = s.data.filter(it => it.done).length;
+    const goAgenda = filter => {
+      if (isMobile()) mobTab = "agenda";
+      ctrl.setAgendaFilter(filter);
+    };
+    $("telemetry").replaceChildren(
+      el("button", {
+        type: "button",
+        class: "t-pill" + (sm.overdue ? " ov" : ""),
+        "aria-pressed": s.agendaFilter === "overdue" ? "true" : "false",
+        onclick: () => goAgenda("overdue"),
+      }, sm.overdue ? warnIcon(12) : null, "Quá hạn ", el("b", { text: String(sm.overdue) })),
+      el("button", {
+        type: "button",
+        class: "t-pill",
+        "aria-pressed": s.agendaFilter === "todo" ? "true" : "false",
+        onclick: () => goAgenda("todo"),
+      }, "7 ngày tới ", el("b", { text: String(sm.soon) })),
+      el("button", {
+        type: "button",
+        class: "t-pill ok",
+        "aria-pressed": s.agendaFilter === "done" ? "true" : "false",
+        onclick: () => goAgenda("done"),
+      }, "Đã xong ", el("b", { text: String(doneCnt) }))
+    );
+    $("monthTitle").textContent = "Tháng " + (s.view.m + 1) + ", " + s.view.y;
+    $("gotoDate").value = s.sel;
+    $("btnNew").hidden = s.readonly;
+    $("btnImport").hidden = s.readonly;
+    $("btnReadonly").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("clearSearch").hidden = !s.searchQuery;
+    $("tagList").replaceChildren(...DL.allTags(s.data).map(t => el("option", { value: t })));
+
+    const root = $("appRoot");
+    root.dataset.mob = mobTab;
+    root.dataset.range = ctrl.range() || s.rangeMode ? "1" : "0";
+    const searchShown = !!(isSearchOpen || s.searchQuery);
+    root.dataset.search = searchShown ? "1" : "0";
+    $("btnMobSearch").setAttribute("aria-expanded", searchShown ? "true" : "false");
+
+    for (const [id, tab] of [["dockCal", "cal"], ["dockAgenda", "agenda"], ["dockTools", "tools"]]) {
+      $(id).setAttribute("aria-pressed", mobTab === tab ? "true" : "false");
+    }
+    const badge = $("dockAgendaBadge");
+    badge.hidden = !sm.todo;
+    badge.textContent = sm.todo > 99 ? "99+" : String(sm.todo);
+    badge.classList.toggle("ov", sm.overdue > 0);
+    $("dockAgenda").setAttribute("aria-label", "Agenda, " + sm.todo + " việc cần làm" + (sm.overdue ? ", " + sm.overdue + " quá hạn" : ""));
+    $("dockNew").hidden = s.readonly;
+    $("mobDock").dataset.ro = s.readonly ? "1" : "0";
+
+    const mobGoto = $("mobGoto");
+    if (document.activeElement !== mobGoto) mobGoto.value = s.sel;
+    $("mobBtnImport").hidden = s.readonly;
+    $("mobReadonlyLbl").textContent = s.readonly ? "Thoát chỉ xem" : "Chỉ xem";
+    $("mobBtnReadonly").setAttribute("aria-pressed", s.readonly ? "true" : "false");
+  }
+
+  function tagChips(draft, input) {
+    const wrap = el("div", { class: "tchips", role: "group", "aria-label": "Chọn nhanh loại" });
+    const sync = () => {
+      const cur = tagKey(draft.tag);
+      for (const b of wrap.children) b.setAttribute("aria-pressed", cur && b.dataset.k === cur ? "true" : "false");
+    };
+    for (const [label, tag] of QUICK_TAGS) {
+      wrap.append(el("button", {
+        type: "button",
+        class: "tchip",
+        "data-k": tagKey(tag),
+        style: typeVars(tag),
+        "aria-pressed": "false",
+        onclick: () => {
+          draft.tag = tagKey(draft.tag) === tagKey(tag) ? "" : tag;
+          input.value = draft.tag;
+          sync();
+        },
+      }, el("span", { class: "lg-dot" }), label));
+    }
+    input.addEventListener("input", sync);
+    sync();
+    return wrap;
+  }
+
+  function badgeNode(b) {
+    if (!b) return null;
+    return el("span", { class: "dbadge " + b.kind }, b.kind === "over" ? warnIcon(11) : null, sentence(b.text));
+  }
+
+  function renderDenseRow(it, where, showDate) {
+    const s = ctrl.getState();
+    if (!s.readonly && s.editingId === it.id && s.editingWhere === where) {
+      if (!editDraft || editDraft._id !== it.id) {
+        editDraft = { _id: it.id, title: it.title, date: it.date, time: it.time || "", priority: it.priority, tag: it.tag };
+      }
+      const editTag = el("input", { type: "text", list: "tagList", value: editDraft.tag, oninput: e => { editDraft.tag = e.target.value; } });
+      return el("li", { class: "ditem", style: "grid-template-columns:1fr;padding:8px 0;" },
+        el("form", {
+          class: "compact-form",
+          style: "margin:0;",
+          onsubmit: e => {
+            e.preventDefault();
+            if (ctrl.saveEdit(it.id, {
+              title: editDraft.title,
+              date: editDraft.date,
+              time: DL.TIME_RE.test(editDraft.time) ? editDraft.time : null,
+              priority: editDraft.priority,
+              tag: editDraft.tag,
+            })) editDraft = null;
+          },
+        },
+          el("div", { class: "cf-fld full" },
+            el("label", { text: "Tên việc" }),
+            el("input", { type: "text", value: editDraft.title, maxlength: String(DL.TITLE_MAX), oninput: e => { editDraft.title = e.target.value; } })
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { text: "Ngày" }),
+            el("input", { type: "date", value: editDraft.date, oninput: e => { editDraft.date = e.target.value; } })
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { text: "Giờ" }),
+            el("input", { type: "time", value: editDraft.time, oninput: e => { editDraft.time = e.target.value; } })
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { text: "Mức" }),
+            el("select", { onchange: e => { editDraft.priority = e.target.value; } },
+              el("option", { value: "normal", text: "Thường", selected: editDraft.priority !== "urgent" }),
+              el("option", { value: "urgent", text: "Gấp", selected: editDraft.priority === "urgent" })
+            )
+          ),
+          el("div", { class: "cf-fld" },
+            el("label", { text: "Nhãn" }),
+            editTag
+          ),
+          el("div", { class: "full" }, tagChips(editDraft, editTag)),
+          el("div", { class: "full", style: "display:flex;gap:6px;margin-top:2px;" },
+            el("button", { type: "submit", class: "cbtn cbtn-pri", text: "Lưu" }),
+            el("button", { type: "button", class: "cbtn", text: "Hủy", onclick: () => { editDraft = null; ctrl.cancelEdit(); } })
+          )
+        )
+      );
+    }
+
+    const b = DL.badge(it, s.T, s.NOW);
+    return el("li", { class: "ditem" + (it.done ? " done" : ""), "data-id": it.id },
+      s.readonly
+        ? el("span", { class: "chk-hit" }, it.done ? svgIcon("check", 15) : null)
+        : el("label", { class: "chk-hit" },
+            el("input", {
+              type: "checkbox",
+              class: "chk",
+              checked: it.done,
+              "aria-label": "Hoàn thành: " + it.title,
+              onchange: e => ctrl.toggleDone(it.id, e.target.checked),
+            })
+          ),
+      el("div", { class: "dbody" },
+        el("div", { class: "dl1" },
+          it.time ? el("span", { class: "dtm", text: it.time }) : null,
+          it.priority === "urgent" && !it.done ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
+          el("span", { class: "dttl", text: it.title })
+        ),
+        (showDate || b || it.tag) ? el("div", { class: "dl2" },
+          showDate ? el("button", {
+            type: "button",
+            class: "djump",
+            text: DL.shortDow(it.date) + " " + DL.fmtDM(it.date),
+            onclick: () => {
+              if (isMobile()) mobTab = "cal";
+              ctrl.gotoDate(it.date);
+              if (isMobile()) requestAnimationFrame(() => $("inspectorModule").scrollIntoView({ behavior: "smooth", block: "start" }));
+            },
+          }) : null,
+          badgeNode(b),
+          it.tag ? el("span", { class: "dtag", style: typeVars(it.tag), text: "#" + it.tag }) : null
+        ) : null,
+        !s.readonly ? el("div", { class: "dacts" },
+          !it.done ? el("button", { type: "button", class: "micro", text: "Mai", onclick: () => ctrl.rescheduleItem(it.id, "tomorrow") }) : null,
+          !it.done ? el("button", { type: "button", class: "micro", text: "+1 tuần", onclick: () => ctrl.rescheduleItem(it.id, "plus7") }) : null,
+          el("button", { type: "button", class: "micro", text: "Sửa", onclick: () => { editDraft = null; ctrl.startEdit(it.id, where); } }),
+          el("button", { type: "button", class: "micro del", text: "Xóa", onclick: () => ctrl.deleteItem(it.id) })
+        ) : null
+      )
+    );
+  }
+
+  function renderLeftRail() {
+    const s = ctrl.getState();
+    const ovMod = $("overdueModule");
+    const ovList = ctrl.filteredAgenda("overdue");
+    const rawOvCount = DL.agendaList(s.data, "overdue", s.T, s.NOW, "").length;
+    if (rawOvCount > 0) {
+      ovMod.hidden = false;
+      ovMod.replaceChildren(
+        el("div", { class: "mod-head" },
+          el("h2", {}, warnIcon(14), "Quá hạn (" + rawOvCount + ")"),
+          !s.readonly ? el("button", {
+            type: "button",
+            class: "rescue-btn",
+            text: "Dời hết sang hôm nay",
+            onclick: () => ctrl.rescheduleAllOverdueToday(),
+          }) : null
+        ),
+        el("div", { class: "mod-body" },
+          ovList.length
+            ? el("ul", { class: "dlist" }, ovList.map(it => renderDenseRow(it, "overdue", true)))
+            : el("div", { class: "empty-box", text: "Không có việc quá hạn khớp bộ lọc." })
+        )
+      );
+    } else {
+      ovMod.hidden = true;
+      ovMod.replaceChildren();
+    }
+
+    const agMod = $("agendaModule");
+    const tags = DL.allTags(s.data);
+    const FILTERS = [
+      ["todo", "Cần làm"],
+      ["overdue", "Quá hạn"],
+      ["open", "Mở"],
+      ["done", "Xong"],
+    ];
+    const agList = ctrl.filteredAgenda();
+
+    agMod.replaceChildren(
+      el("div", { class: "mod-head" },
+        el("h2", { text: "Agenda" }),
+        el("span", { class: "c-more", text: agList.length + " mục" })
+      ),
+      el("div", { class: "mod-body" },
+        el("div", { class: "ag-filters", role: "group", "aria-label": "Bộ lọc Agenda" },
+          FILTERS.map(([k, lbl]) => {
+            const cnt = DL.agendaList(s.data, k, s.T, s.NOW, s.agendaTag).length;
+            return el("button", {
+              type: "button",
+              class: "ag-tab",
+              "aria-pressed": s.agendaFilter === k ? "true" : "false",
+              onclick: () => ctrl.setAgendaFilter(k),
+            }, el("span", { text: lbl }), el("span", { text: String(cnt) }));
+          })
+        ),
+        (tags.length || (s.agendaFilter === "done" && !s.readonly && agList.length))
+          ? el("div", { class: "ag-subbar" },
+              tags.length ? el("select", {
+                "aria-label": "Lọc theo nhãn",
+                onchange: e => ctrl.setAgendaTag(e.target.value),
+              },
+                el("option", { value: "", text: "Tất cả nhãn", selected: !s.agendaTag }),
+                tags.map(t => el("option", { value: t, text: "#" + t, selected: t === s.agendaTag }))
+              ) : el("span"),
+              s.agendaFilter === "done" && !s.readonly && agList.length
+                ? el("button", { type: "button", class: "micro del", text: "Dọn đã xong", onclick: () => ctrl.requestPurgeDone() })
+                : null
+            )
+          : null,
+        agList.length
+          ? el("ul", { class: "dlist" }, agList.map(it => renderDenseRow(it, "agenda", true)))
+          : el("div", { class: "empty-box", text: s.searchQuery ? "Không khớp \"" + s.searchQuery + "\"." : "Danh sách trống." })
+      )
+    );
+  }
+
+  function renderGrid() {
+    const s = ctrl.getState();
+    const first = new Date(s.view.y, s.view.m, 1);
+    const totalDays = new Date(s.view.y, s.view.m + 1, 0).getDate();
+    const rows = Math.ceil((first.getDay() + totalDays) / 7);
+    const cellCount = rows * 7;
+    const startKey = DL.key(new Date(s.view.y, s.view.m, 1 - first.getDay()));
+    const r = ctrl.range();
+
+    $("calModHeading").textContent = "Tháng " + (s.view.m + 1) + " năm " + s.view.y;
+    const monthPrefix = s.view.y + "-" + DL.pad(s.view.m + 1);
+    const monthCount = s.data.filter(it => it.date.startsWith(monthPrefix)).length;
+    $("calModCount").textContent = monthCount + " deadline trong tháng";
+
+    const keys = [];
+    for (let i = 0; i < cellCount; i++) keys.push(DL.addDays(startKey, i));
+
+    let focusKey = keys[0];
+    if (keys.includes(s.sel)) focusKey = s.sel;
+    else if (keys.includes(s.T)) focusKey = s.T;
+    else {
+      const firstOfMonth = monthPrefix + "-01";
+      if (keys.includes(firstOfMonth)) focusKey = firstOfMonth;
+    }
+
+    const grid = $("grid");
+    grid.classList.toggle("is-range-mode", s.rangeMode);
+    grid.replaceChildren();
+
+    for (const k of keys) {
+      const d = DL.parse(k);
+      const list = DL.sortDay(ctrl.listOf(k));
+      const info = DL.dayInfo(list, s.T, s.NOW);
+
+      const cls = ["cell"];
+      if (d.getMonth() !== s.view.m) cls.push("other");
+      if (k === s.T) cls.push("today");
+      if (k === s.sel || k === s.end) cls.push("sel");
+      if (r && k >= r[0] && k <= r[1]) cls.push("rng");
+
+      const rowEls = list.slice(0, 3).map(it => {
+        const ov = !it.done && DL.isOverdue(it, s.T, s.NOW);
+        const urg = it.priority === "urgent" && !it.done;
+        const rc = ["c-row"];
+        if (it.done) rc.push("done");
+        else if (ov) rc.push("ov");
+        if (urg) rc.push("urg");
+        return el("span", { class: rc.join(" "), style: typeVars(it.tag) },
+          ov ? warnIcon(11) : el("span", { class: "dot" }),
+          it.time ? el("span", { class: "tm", text: it.time }) : null,
+          el("span", { class: "tx", text: it.title }),
+          urg ? el("span", { class: "gp", text: "Gấp" }) : null,
+          ov && it.tag ? el("span", { class: "tdot" }) : null
+        );
+      });
+
+      grid.append(
+        el("button", {
+          type: "button",
+          class: cls.join(" "),
+          "data-k": k,
+          tabindex: k === focusKey ? "0" : "-1",
+          "aria-label": DL.longFmt(k) + (info.total ? ", " + info.total + " mục" : "") + (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
+          "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
+          "aria-current": k === s.T ? "date" : false,
+          onclick: e => ctrl.select(k, e.shiftKey),
+        },
+          el("span", { class: "c-head" },
+            el("span", { class: "c-num", text: d.getDate() }),
+            el("span", { style: "display:inline-flex;align-items:center;gap:4px;" },
+              info.overdue ? el("span", { class: "c-ov", text: "!" + info.overdue }) : null,
+              !s.readonly ? el("span", {
+                class: "c-add",
+                role: "button",
+                tabindex: "-1",
+                "data-no-drag": "true",
+                title: "Thêm vào " + DL.fmtDM(k),
+                onclick: e => {
+                  e.stopPropagation();
+                  ctrl.select(k, false);
+                  focusAdd();
+                },
+              }, svgIcon("plus", 12)) : null
+            )
+          ),
+          list.length ? el("span", { class: "c-rows", "aria-hidden": "true" },
+            rowEls,
+            list.length > 3 ? el("span", { class: "c-more", text: "+" + (list.length - 3) + " mục khác" }) : null
+          ) : null,
+          list.length ? el("span", { class: "c-dots", "aria-hidden": "true" },
+            list.slice(0, 3).map(it => el("span", {
+              class: "cd" + (it.done ? " done" : DL.isOverdue(it, s.T, s.NOW) ? " ov" : ""),
+              style: typeVars(it.tag),
+            })),
+            list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null
+          ) : null
+        )
+      );
+    }
+
+    const tags = DL.allTags(s.data);
+    const legendBtns = tags.map(t => el("button", {
+      type: "button",
+      class: "lg-btn",
+      style: typeVars(t),
+      "aria-pressed": s.agendaTag === t ? "true" : "false",
+      title: "Lọc Agenda theo #" + t,
+      onclick: () => {
+        const next = s.agendaTag === t ? "" : t;
+        if (next && isMobile()) mobTab = "agenda";
+        ctrl.setAgendaTag(next);
+      },
+    }, el("span", { class: "lg-dot" }), t));
+    const legendEl = el("div", { class: "legend", role: "group", "aria-label": "Chú giải loại deadline" }, legendBtns);
+
+    const actions = el("div", { class: "foot-actions" },
+      el("button", {
+        type: "button",
+        class: "cbtn sm",
+        "aria-pressed": s.rangeMode ? "true" : "false",
+        text: "Đếm khoảng",
+        onclick: () => ctrl.toggleRangeMode(),
+      }),
+      r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctrl.clearRange() }) : null
+    );
+
+    let mobHint;
+    if (r) mobHint = DL.fmtDM(r[0]) + " – " + DL.fmtDM(r[1]) + " · " + DL.diff(r[0], r[1]) + " ngày";
+    else if (s.rangeMode) mobHint = s.awaitEnd ? "Chạm ngày cuối của khoảng." : "Chạm ngày đầu, rồi ngày cuối.";
+    else mobHint = "";
+    const footMob = el("div", { class: "foot-mob" },
+      el("span", { text: mobHint }),
+      r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctrl.clearRange() }) : null,
+      s.rangeMode ? el("button", { type: "button", class: "cbtn sm", text: "Tắt đếm", onclick: () => ctrl.toggleRangeMode() }) : null
+    );
+
+    $("calFoot").replaceChildren(
+      legendEl,
+      actions,
+      el("span", { class: "foot-hint", text: s.rangeMode ? "Đếm khoảng đang bật: chạm hoặc kéo để chọn ngày đầu và cuối." : "Kéo chuột qua các ô để đếm khoảng, hoặc Shift + bấm. Bấm một loại để lọc Agenda." }),
+      footMob
+    );
+  }
+
+  function renderInspector() {
+    const s = ctrl.getState();
+    const mod = $("inspectorModule");
+    const off = DL.diff(s.T, s.sel);
+    const rel = off === 0 ? "Hôm nay" : off > 0 ? "Còn " + off + " ngày" : "Qua " + (-off) + " ngày";
+    const dayList = DL.sortDay(ctrl.listOf(s.sel));
+
+    let form = null;
+    if (!s.readonly) {
+      const tagInp = el("input", { type: "text", id: "inspAddTag", list: "tagList", placeholder: "vd: công-việc", value: addDraft.tag, oninput: e => { addDraft.tag = e.target.value; } });
+      form = el("form", {
+        class: "insp-add-form",
+        onsubmit: e => {
+          e.preventDefault();
+          const ok = ctrl.addItem({
+            title: addDraft.title,
+            time: DL.TIME_RE.test(addDraft.time) ? addDraft.time : null,
+            priority: addDraft.priority,
+            tag: addDraft.tag,
+          }, s.sel, "day");
+          if (ok) {
+            resetAddDraft();
+            render();
+            focusAdd();
+          }
+        },
+      },
+        el("div", { class: "cf-fld full" },
+          el("label", { for: "inspAddTitle", text: "Thêm vào " + DL.fmtDM(s.sel) }),
+          el("input", {
+            type: "text",
+            id: "inspAddTitle",
+            placeholder: "Tên việc cần làm...",
+            value: addDraft.title,
+            maxlength: String(DL.TITLE_MAX),
+            oninput: e => { addDraft.title = e.target.value; },
+          })
+        ),
+        el("div", { class: "cf-fld" },
+          el("label", { for: "inspAddTime", text: "Giờ" }),
+          el("input", { type: "time", id: "inspAddTime", value: addDraft.time, oninput: e => { addDraft.time = e.target.value; } })
+        ),
+        el("div", { class: "cf-fld" },
+          el("label", { for: "inspAddPri", text: "Mức" }),
+          el("select", { id: "inspAddPri", onchange: e => { addDraft.priority = e.target.value; } },
+            el("option", { value: "normal", text: "Thường", selected: addDraft.priority !== "urgent" }),
+            el("option", { value: "urgent", text: "Gấp", selected: addDraft.priority === "urgent" })
+          )
+        ),
+        el("div", { class: "cf-fld full" },
+          el("label", { for: "inspAddTag", text: "Nhãn" }),
+          tagInp
+        ),
+        el("div", { class: "full" }, tagChips(addDraft, tagInp)),
+        el("div", { class: "full" },
+          el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm deadline")
+        )
+      );
+    }
+
+    mod.replaceChildren(
+      el("div", { class: "mod-head" },
+        el("h2", { text: "Chi tiết ngày" }),
+        el("span", { class: "c-more", text: dayList.length + " việc" }),
+        !s.readonly ? el("button", {
+          type: "button",
+          class: "cbtn cbtn-pri insp-qa",
+          onclick: () => openQuickAdd(),
+        }, svgIcon("plus", 14), "Thêm vào " + DL.fmtDM(s.sel)) : null
+      ),
+      el("div", { class: "mod-body" },
+        el("p", { class: "insp-date", text: DL.longFmt(s.sel) }),
+        el("div", { class: "insp-rel" + (off < 0 ? " past" : ""), text: rel }),
+        el("p", { class: "insp-meta", text: "Ngày thứ " + DL.dayOfYear(s.sel) + " · Tuần ISO " + DL.isoWeek(s.sel) }),
+        form,
+        dayList.length
+          ? el("ul", { class: "dlist" }, dayList.map(it => renderDenseRow(it, "day", false)))
+          : el("div", { class: "empty-box", text: "Chưa có deadline trong ngày này." })
+      )
+    );
+  }
+
+  function renderRangeModule() {
+    const s = ctrl.getState();
+    const r = ctrl.range();
+    const mod = $("rangeModule");
+
+    let rangeContent;
+    if (r) {
+      const n = DL.diff(r[0], r[1]);
+      const w = Math.floor(n / 7);
+      const d = n % 7;
+      const list = [];
+      for (let i = 0; i <= n && list.length < 500; i++) list.push(...ctrl.listOf(DL.addDays(r[0], i)));
+      const sorted = DL.sortAgenda(list);
+      rangeContent = el("div", {},
+        el("div", { class: "range-readout" },
+          el("strong", { text: n + " ngày · " + (w ? w + " tuần " : "") + (d || !w ? d + " ngày" : "").trim() }),
+          el("span", { text: (n + 1) + " ngày tính cả hai đầu · " + DL.fmt(r[0]) + " đến " + DL.fmt(r[1]) })
+        ),
+        sorted.length
+          ? el("ul", { class: "dlist", style: "max-height:200px;" }, sorted.map(it => renderDenseRow(it, "range", true)))
+          : el("div", { class: "empty-box", text: "Không có deadline trong khoảng này." })
+      );
+    } else {
+      rangeContent = el("div", { class: "empty-box", text: "Kéo chuột qua các ô lịch để đếm nhanh số ngày, số tuần và liệt kê deadline trong khoảng." });
+    }
+
+    let shareEl = null;
+    let shareNoteEl = null;
+    if (s.shareLink) {
+      const inp = el("input", { type: "text", readonly: true, value: s.shareLink, "aria-label": "Link chia sẻ chỉ xem" });
+      shareEl = el("div", { class: "share-row" },
+        inp,
+        el("button", { type: "button", class: "cbtn", text: "Chép", onclick: () => { inp.select(); ctrl.copyText(inp.value); } }),
+        typeof navigator.share === "function"
+          ? el("button", {
+              type: "button",
+              class: "cbtn",
+              text: "Gửi qua app",
+              onclick: () => navigator.share({ title: "Lịch Deadline", url: inp.value }).catch(() => {}),
+            })
+          : null
+      );
+      if (location.protocol === "file:") {
+        shareNoteEl = el("p", {
+          class: "share-note warn",
+          text: "Đang mở file cục bộ: link tạo ra chỉ dùng trên máy này. Hãy host hoặc dùng Xuất JSON để gửi máy khác.",
+        });
+      } else if (s.shareLink.length > 8000) {
+        shareNoteEl = el("p", {
+          class: "share-note warn",
+          text: "Link khá dài (" + s.shareLink.length + " ký tự), một số trình duyệt có thể cắt.",
+        });
+      }
+    }
+
+    mod.replaceChildren(
+      el("div", { class: "mod-head" },
+        el("h2", { text: "Đếm khoảng & chia sẻ" }),
+        el("div", { style: "display:flex;gap:4px;" },
+          el("button", {
+            type: "button",
+            class: "micro",
+            "aria-pressed": s.rangeMode ? "true" : "false",
+            text: s.rangeMode ? "Đang chọn" : "Bật đếm",
+            onclick: () => {
+              if (isMobile() && !s.rangeMode) mobTab = "cal";
+              ctrl.toggleRangeMode();
+            },
+          }),
+          r ? el("button", { type: "button", class: "micro", text: "Bỏ", onclick: () => ctrl.clearRange() }) : null
+        )
+      ),
+      el("div", { class: "mod-body" }, rangeContent, shareEl, shareNoteEl)
+    );
+  }
+
+  function renderMonthsStrip() {
+    const s = ctrl.getState();
+    $("yearHeading").textContent = "Mật độ năm " + s.view.y;
+    const stats = ctrl.monthStats(s.view.y);
+    const maxTotal = Math.max(1, ...stats.map(x => x.total));
+    $("mstripGrid").replaceChildren(...stats.map(st => {
+      const pct = Math.round((st.total / maxTotal) * 100);
+      return el("button", {
+        type: "button",
+        class: "mblock",
+        "aria-current": st.m === s.view.m ? "true" : "false",
+        onclick: () => {
+          const mob = isMobile();
+          if (mob) mobTab = "cal";
+          ctrl.jumpMonth(s.view.y, st.m);
+          if (mob) window.scrollTo(0, 0);
+        },
+      },
+        el("div", { class: "mb-top" },
+          el("span", {}, st.label, st.hasToday ? el("span", { class: "mb-now", title: "Có hôm nay" }) : null),
+          st.overdue ? el("span", { class: "mb-ov", text: "!" + st.overdue }) : null
+        ),
+        el("div", { class: "mb-bar" },
+          el("div", { class: "mb-fill", style: "width:" + pct + "%" })
+        ),
+        el("span", { class: "mb-cnt", text: st.total + " việc" })
+      );
+    }));
+  }
+
+  function focusAdd() {
+    if (isMobile()) {
+      if (!ctrl.getState().readonly) openQuickAdd();
+      return;
+    }
+    const inp = $("inspAddTitle");
+    if (inp) { inp.focus(); inp.scrollIntoView({ block: "nearest" }); }
+  }
+
+  function focusSearch() {
+    if (isMobile() && !isSearchOpen) {
+      isSearchOpen = true;
+      renderCmdBar();
+    }
+    const inp = $("globalSearch");
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  function stepMonth(delta) {
+    const s = ctrl.getState();
+    if (!isMobile() || s.rangeMode) {
+      ctrl.moveView(delta);
+      return;
+    }
+    const d = new Date(s.view.y, s.view.m + delta, 1);
+    const p = d.getFullYear() + "-" + DL.pad(d.getMonth() + 1);
+    ctrl.gotoDate(s.T.startsWith(p + "-") ? s.T : p + "-01");
+  }
+
+  // ---- Quick-Add bottom sheet ----
+  const qaDlg = $("quickAddDialog");
+  const qaErr = $("qaErr");
+  const qaTag = $("qaTag");
+  $("qaTitle").maxLength = DL.TITLE_MAX;
+  $("qaTitle").addEventListener("input", e => { addDraft.title = e.target.value; qaErr.hidden = true; });
+  $("qaTime").addEventListener("input", e => { addDraft.time = e.target.value; });
+  $("qaPriority").addEventListener("change", e => { addDraft.priority = e.target.value; });
+  qaTag.addEventListener("input", e => { addDraft.tag = e.target.value; });
+  $("qaChips").append(tagChips(addDraft, qaTag));
+
+  function openQuickAdd() {
+    const s = ctrl.getState();
+    if (s.readonly || qaDlg.open) return;
+    captureFocus();
+    $("qaTitle").value = addDraft.title;
+    $("qaDate").value = s.sel || s.T;
+    $("qaTime").value = addDraft.time;
+    $("qaPriority").value = addDraft.priority === "urgent" ? "urgent" : "normal";
+    qaTag.value = addDraft.tag;
+    qaTag.dispatchEvent(new Event("input"));
+    qaErr.hidden = true;
+    qaDlg.showModal();
+    $("qaTitle").focus();
+  }
+
+  $("qaForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const date = $("qaDate").value;
+    const time = $("qaTime").value;
+    const ok = ctrl.addItem({
+      title: $("qaTitle").value,
+      time: DL.TIME_RE.test(time) ? time : null,
+      priority: $("qaPriority").value === "urgent" ? "urgent" : "normal",
+      tag: qaTag.value,
+    }, date, "day");
+    if (!ok) {
+      qaErr.textContent = lastStatusMsg || "Không thêm được deadline.";
+      qaErr.hidden = false;
+      $("qaTitle").focus();
+      return;
+    }
+    resetAddDraft();
+    qaDlg.close();
+    const v = ctrl.getState().view;
+    if (date.slice(0, 7) !== v.y + "-" + DL.pad(v.m + 1)) ctrl.gotoDate(date);
+    else render();
+  });
+  $("qaCancel").addEventListener("click", () => qaDlg.close());
+  qaDlg.addEventListener("click", e => {
+    if (e.target !== qaDlg) return;
+    const b = qaDlg.getBoundingClientRect();
+    if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) qaDlg.close();
+  });
+  qaDlg.addEventListener("close", restoreDialogFocus);
+
+  function render() {
+    renderCmdBar();
+    renderLeftRail();
+    renderGrid();
+    renderInspector();
+    renderRangeModule();
+    renderMonthsStrip();
+  }
+
+  // ---- Sự kiện điều khiển ----
+  $("btnPrev").addEventListener("click", () => stepMonth(-1));
+  $("btnNext").addEventListener("click", () => stepMonth(1));
+  $("calPrev").addEventListener("click", () => stepMonth(-1));
+  $("calNext").addEventListener("click", () => stepMonth(1));
+  $("btnToday").addEventListener("click", () => ctrl.goToday());
+  $("gotoDate").addEventListener("change", e => {
+    if (DL.validKey(e.target.value)) { ctrl.gotoDate(e.target.value); closeTools(false); }
+  });
+  $("btnNew").addEventListener("click", focusAdd);
+  $("btnShare").addEventListener("click", async () => {
+    await ctrl.generateShareLink();
+    const inp = document.querySelector("#rangeModule .share-row input");
+    if (inp && inp.getClientRects().length > 0) { inp.focus(); inp.select(); }
+  });
+  $("btnExport").addEventListener("click", () => ctrl.exportJSON());
+  $("btnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
+  $("btnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
+
+  $("globalSearch").addEventListener("input", e => {
+    if (isMobile() && e.target.value.trim()) mobTab = "agenda";
+    ctrl.setSearchQuery(e.target.value);
+  });
+  $("clearSearch").addEventListener("click", () => {
+    ctrl.setSearchQuery("");
+    $("globalSearch").value = "";
+    $("globalSearch").focus();
+  });
+
+  $("btnMobSearch").addEventListener("click", () => {
+    const inp = $("globalSearch");
+    if (isSearchOpen || ctrl.getState().searchQuery) {
+      isSearchOpen = false;
+      if (ctrl.getState().searchQuery) {
+        inp.value = "";
+        ctrl.setSearchQuery("");
+      } else {
+        renderCmdBar();
+      }
+      return;
+    }
+    isSearchOpen = true;
+    renderCmdBar();
+    inp.focus();
+  });
+
+  for (const [id, tab] of [["dockCal", "cal"], ["dockAgenda", "agenda"], ["dockTools", "tools"]]) {
+    $(id).addEventListener("click", () => {
+      mobTab = tab;
+      render();
+      window.scrollTo(0, 0);
+    });
+  }
+  $("dockNew").addEventListener("click", () => openQuickAdd());
+  $("mobBtnGoto").addEventListener("click", () => {
+    const v = $("mobGoto").value;
+    if (!DL.validKey(v)) return;
+    mobTab = "cal";
+    ctrl.gotoDate(v);
+    window.scrollTo(0, 0);
+  });
+  $("mobBtnShare").addEventListener("click", async () => {
+    await ctrl.generateShareLink();
+    const row = document.querySelector("#rangeModule .share-row");
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  $("mobBtnExport").addEventListener("click", () => ctrl.exportJSON());
+  $("mobBtnImport").addEventListener("click", () => { captureFocus(); $("importFile").click(); });
+  $("mobBtnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
+
+  $("importFile").addEventListener("change", async e => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (f) await ctrl.prepareImport(f);
+  });
+  $("importDialog").addEventListener("close", () => {
+    ctrl.applyImport($("importDialog").returnValue);
+    restoreDialogFocus();
+  });
+  $("confirmDialog").addEventListener("close", () => {
+    ctrl.runConfirm($("confirmDialog").returnValue === "ok");
+    restoreDialogFocus();
+  });
+
+  // ---- Điều hướng bàn phím, kéo chọn khoảng & vuốt mobile ----
+  const gridEl = $("grid");
+  gridEl.addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    const s = ctrl.getState();
+    const k = DL.addDays(e.shiftKey && s.end ? s.end : s.sel, step);
+    refocus = ['#grid [data-k="' + k + '"]'];
+    ctrl.select(k, e.shiftKey);
+  });
+
+  ctrl.bindGridDrag(gridEl, { onDragEnd: () => render() });
+
+  let swipe = null;
+  let suppressClick = false;
+  gridEl.addEventListener("pointerdown", e => {
+    if (e.pointerType !== "touch" || ctrl.getState().rangeMode) return;
+    if (swipe && swipe.id !== e.pointerId) { swipe = null; return; }
+    swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  });
+  gridEl.addEventListener("pointerup", e => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) < 48 || Math.abs(dx) <= 1.4 * Math.abs(dy)) return;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 40);
+    stepMonth(dx < 0 ? 1 : -1);
+  });
+  gridEl.addEventListener("pointercancel", () => { swipe = null; });
+  gridEl.addEventListener("click", e => {
+    if (!suppressClick) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  ctrl.bindShortcuts({
+    focusAdd,
+    goToday: () => ctrl.goToday(),
+    focusSearch,
+    onEscape: (inInput, active) => {
+      if (closeTools(true)) return;
+      if (inInput && active.id === "globalSearch" && ctrl.getState().searchQuery) {
+        active.value = "";
+        ctrl.setSearchQuery("");
+        return;
+      }
+      if (isSearchOpen && isMobile() && (!inInput || active.id === "globalSearch")) {
+        isSearchOpen = false;
+        if (inInput && active.blur) active.blur();
+        renderCmdBar();
+        return;
+      }
+      if (inInput && active.blur) active.blur();
+      if (ctrl.getState().editingId) ctrl.cancelEdit();
+      else if (ctrl.range()) ctrl.clearRange();
+    },
+  });
+
+  mqCompact.addEventListener("change", () => render());
+
+  // ---- Khởi động PWA ----
+  ctrl.init();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
+  }
+})();

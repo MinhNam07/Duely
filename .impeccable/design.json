@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T00:00:00Z",
+  "title": "Design System: Lịch Deadline",
+  "extensions": {
+    "colorMeta": {
+      "bg": { "role": "neutral", "displayName": "Nền giấy ấm", "canonical": "#F7F7F5", "tonalRamp": ["#F7F7F5", "#F1F1EF", "#EBEBE8", "#EFEFED"] },
+      "surface": { "role": "neutral", "displayName": "Thẻ trắng", "canonical": "#FFFFFF", "tonalRamp": ["#FFFFFF"] },
+      "ink": { "role": "primary", "displayName": "Mực chính", "canonical": "#37352F", "tonalRamp": ["#37352F", "#4B4943", "#6F6E69", "#A4A39F", "#D3D1CB"] },
+      "blue": { "role": "secondary", "displayName": "Xanh điều phối", "canonical": "#1F6FC5", "tonalRamp": ["#1A5FAA", "#1F6FC5", "#CFE4FA", "#EEF6FF"] },
+      "today": { "role": "accent", "displayName": "Đỏ hôm nay", "canonical": "#C7433D", "tonalRamp": ["#C7433D"] },
+      "overdue": { "role": "semantic", "displayName": "Đỏ quá hạn", "canonical": "#B83A35", "tonalRamp": ["#9E2F2A", "#B83A35", "#F2B8B5", "#FDF2F2"] },
+      "urgent": { "role": "semantic", "displayName": "Hổ phách gấp", "canonical": "#A65A0B", "tonalRamp": ["#A65A0B", "#F1DDBF", "#FDF6EC"] },
+      "ok": { "role": "semantic", "displayName": "Xanh ngọc xong", "canonical": "#0D6E60", "tonalRamp": ["#0D6E60", "#CBECE1", "#ECF7F3"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Tiêu đề tháng trên command bar (24px desktop, 20px mobile)." },
+      "figure": { "displayName": "Figure", "purpose": "Số ngày tương đối ở Inspector (22px) và số ngày đếm khoảng (18px)." },
+      "body": { "displayName": "Body", "purpose": "Tên deadline, nút thao tác, hộp thoại (14px sans tabular-nums)." },
+      "label": { "displayName": "Label", "purpose": "Nhãn form, tên thứ, bộ đếm nhỏ (12px–12.5px)." }
+    },
+    "shadows": [
+      { "name": "popover", "value": "0 8px 24px rgba(15, 15, 15, 0.08)", "purpose": "Popover Công cụ trên desktop." },
+      { "name": "mobile-toast", "value": "0 8px 24px rgba(15, 15, 15, 0.18), 0 2px 6px rgba(15, 15, 15, 0.12)", "purpose": "Toast nổi phía trên bottom dock dưới 960px." }
+    ],
+    "motion": [
+      { "name": "qa-up", "value": "0.22s cubic-bezier(0.2, 0.8, 0.2, 1)", "purpose": "Mở Quick-Add bottom sheet trên mobile; tắt khi prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "bento-3col", "value": "1200px" },
+      { "name": "mobile-dock", "value": "960px" },
+      { "name": "compact-cells", "value": "600px" },
+      { "name": "mstrip-3col", "value": "480px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Nút thao tác chính (.cbtn.cbtn-pri) bo 8px, nền xanh #1F6FC5.",
+      "html": "<button class=\"cbtn cbtn-pri\">+ Deadline</button>",
+      "css": ".cbtn { height: 34px; padding: 0 12px; border: 1px solid rgba(55,53,47,0.09); border-radius: 8px; background: #FFFFFF; color: #37352F; font: 500 13px ui-sans-serif, system-ui, sans-serif; cursor: pointer; } .cbtn-pri { background: #1F6FC5; color: #FFFFFF; border-color: #1F6FC5; }"
+    },
+    {
+      "name": "Day cell (today)",
+      "kind": "custom",
+      "refersTo": "day-cell-today",
+      "description": "Ô hôm nay dùng viên tròn #C7433D cho số ngày và giữ nền trắng sạch để đọc các dòng deadline.",
+      "html": "<button class=\"cell today\"><span class=\"c-head\"><span class=\"c-num\">27</span></span></button>",
+      "css": ".cell { min-height: 110px; padding: 6px 7px; background: #FFFFFF; color: #37352F; text-align: left; } .cell.today .c-num { background: #C7433D; color: #FFFFFF; font-weight: 700; border-radius: 999px; }"
+    },
+    {
+      "name": "Mobile Bottom Dock",
+      "kind": "navigation",
+      "refersTo": "bottom-dock",
+      "description": "Thanh điều hướng cố định đáy màn hình dưới 960px với 4 nút: Lịch, Agenda, + Mới, Công cụ.",
+      "html": "<nav class=\"mob-dock\"><button class=\"dock-btn\" aria-pressed=\"true\">Lịch</button><button class=\"dock-btn\">Agenda</button><button class=\"dock-new\">Mới</button><button class=\"dock-btn\">Công cụ</button></nav>",
+      "css": ".mob-dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #FFFFFF; border-top: 1px solid rgba(55,53,47,0.09); padding: 6px 8px max(8px, env(safe-area-inset-bottom)); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Điều Phối · Calm Workspace",
+    "overview": "Không gian điều phối deadline tĩnh tại trên nền giấy ấm #F7F7F5, thẻ trắng #FFFFFF, viền hairline, font sans hệ thống tabular-nums, Bento 3 cột và dải mật độ 12 tháng.",
+    "keyCharacteristics": [
+      "Nền ấm #F7F7F5, thẻ trắng #FFFFFF, viền hairline rgba(55,53,47,0.09), bo góc 12px/8px.",
+      "Font sans hệ thống với font-variant-numeric: tabular-nums.",
+      "Bảng màu trạng thái ngữ nghĩa: xanh #1F6FC5, hôm nay #C7433D, quá hạn #B83A35, gấp #A65A0B, xong #0D6E60.",
+      "Mobile <960px dùng bottom dock 4 nút và Quick-Add bottom sheet, luôn mở ở tab Lịch."
+    ],
+    "rules": [
+      { "name": "The Not-Color-Alone Rule", "body": "Trạng thái luôn đi kèm dấu hiệu ngoài màu: icon cảnh báo, badge !N, nhãn Gấp, gạch ngang khi xong, chấm tròn + #nhãn.", "section": "colors" },
+      { "name": "Touch Safety Rule", "body": "Dưới 960px mọi nút và ô nhập cao tối thiểu 44px, input dùng 16px để tránh iOS tự zoom.", "section": "typography" }
+    ],
+    "dos": [
+      "Do dùng font sans hệ thống và tabular-nums cho toàn bộ số liệu.",
+      "Do đảm bảo mọi trạng thái đều có dấu hiệu phụ ngoài màu sắc.",
+      "Do giữ trạng thái chỉ-xem rõ ràng bằng banner ở đầu trang."
+    ],
+    "donts": [
+      "Don't thêm thư viện ngoài hoặc bước build.",
+      "Don't lưu trạng thái tab mobile giữa các lần tải trang.",
+      "Don't dùng hiệu ứng nhấp nháy; tôn trọng prefers-reduced-motion."
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+# Project memory
+Cập nhật lần cuối: 2026-11-27
+
+## Mục tiêu & người dùng
+- Lịch Deadline cá nhân (Static Web + PWA, offline, cài được) trên máy tính và điện thoại: theo dõi deadline (xong/chưa, giờ, gấp, nhãn, đếm ngược, quá hạn), xem tháng, đếm khoảng ngày, chia sẻ chỉ xem. (trước: lịch ghi chú 1 file calendar.html, đổi 2026-11-26)
+- Người dùng chính là chủ lịch; người nhận link chỉ xem.
+
+## Phạm vi
+- Bắt buộc: lưới tháng, trước/sau/hôm nay, đi tới ngày, đếm khoảng, dải mật độ 12 tháng, tìm kiếm nhanh (`/`), deadline v2 (thêm/sửa/dời/xong/xóa, giờ, Gấp, nhãn + quick chips, dời hàng loạt quá hạn về hôm nay), Agenda (Cần làm / Quá hạn / Mở / Đã xong + lọc nhãn), `<960px` bottom dock (`Lịch` / `Agenda` / `+ Mới` / `Công cụ`) + Quick-Add bottom sheet, link `#plan=` chỉ xem, Xuất/Nhập JSON (v1+v2, Gộp/Thay thế), PWA offline.
+- Không làm: view tuần/năm dạng lưới, âm lịch, ngày lễ, backend/đồng bộ tự động, nút "Lưu vào lịch của tôi" ở chế độ chỉ xem, giữ thư mục `preview/`.
+- Để sau: kiểm tra trên điện thoại thật sau khi deploy HTTPS.
+
+## Thiết kế (theme, màu, font, bố cục)
+- Hướng "Điều Phối · Calm Workspace" (promote từ Option 2B, thay thiết kế monospace/barcode ngày 2026-11-27): font sans hệ thống `tabular-nums`, nền `#F7F7F5`, card `#FFFFFF`, chữ `#37352F`, viền hairline `rgba(55,53,47,0.09)`, bo góc `12px`/`8px`.
+- Màu trạng thái: xanh `#1F6FC5` (chọn/khoảng/focus/CTA chính), hôm nay `#C7433D`, quá hạn `#B83A35` (nền `#FDF2F2`, viền `#F2B8B5`), gấp `#A65A0B` (nền `#FDF6EC`), xong `#0D6E60`; chip loại theo tag có màu + chấm + chữ.
+- Bố cục desktop (`>=1200px`): command bar trên cùng + Bento 3 cột (trái Quá hạn & Agenda, giữa Lịch tháng, phải Chi tiết ngày & Đếm khoảng/Chia sẻ) + dải mật độ 12 tháng bên dưới + statusbar/hoàn tác. `960px–1199px`: 2 cột. `<960px`: bottom dock + tab Lịch/Agenda/Công cụ + Quick-Add bottom sheet (`>=44px` touch target, input `16px`).
+- Tiếng Việt, tuần bắt đầu Chủ nhật.
+## Stack & dữ liệu
+- HTML/CSS/JS thuần, không thư viện, không build: index.html, styles.css, logic.js (hàm thuần, window.DL + module.exports), app.js (DOM/controller), manifest.webmanifest, sw.js (cache deadline-v2, network-first), icon.svg, icon-192/512.png, apple-touch-icon.png. Classic script defer (chạy được qua file://).
+- localStorage: calendar.deadlines.v2 = {version:2, items} (tối đa 2000 mục); tự migrate từ calendar.notes.v1 (giữ key cũ); mobile luôn mở ở tab Lịch (không lưu tab).
+- JSON xuất: {version:2, exportedAt, items}, tên deadline-YYYY-MM-DD.json. Nhập nhận v1 và v2.
+- Link chia sẻ: #plan=z/r + base64url của {v:2, d:[[date,title,time,urgent,tag,done]]}; vẫn đọc payload v1.
+- SW chỉ đăng ký trên https/localhost/127.0.0.1.
+
+## Quy ước
+- Trả lời tiếng Việt. Chạy thử: `python3 -m http.server 8765` rồi mở localhost:8765 (hoặc mở index.html trực tiếp, không có SW).
+- Kiểm tra logic & UI: máy không có Node/impeccable CLI → dùng Google Chrome headless (`--remote-debugging-pipe`) + Python để kiểm tra `DL.*`, responsive, persistence, migration v1→v2, JSON import/export, `#plan=`, và offline SW.
+- Git: `.gitignore` bỏ qua `.DS_Store`; nhánh chính `main`.
+
+## Tiêu chí "xong"
+- Mở index.html thấy giao diện Calm Workspace tháng hiện tại với dữ liệu thật (`calendar.deadlines.v2` / migrate `v1`, không dữ liệu mẫu); thêm/sửa/xong/xóa/dời deadline; Agenda & tìm kiếm đúng; `<960px` bottom dock + Quick-Add chạy mượt không tràn ngang ở 390px/320px; `#plan=` chỉ xem; xuất/nhập JSON Gộp/Thay thế; offline sau lần mở đầu trên localhost/https; `preview/` đã xóa; commit sạch trên `main`.
+
+## Quyết định đã chốt
+- 2026-11-26 – chỉ xem tháng, nút điều hướng, Chủ nhật đầu tuần.
+- 2026-11-26 – thiết kế lại theo hướng mã vạch; thêm đếm ngày, tìm ngày, ghi chú, chia sẻ.
+- 2026-11-26 – link chia sẻ chỉ xem (không chép về lịch người nhận), kèm xuất JSON.
+- 2026-11-26 – hoàn thành thiết kế lại giao diện điện thoại `<960px` cho `preview/option-2b.html` qua `opus-builder` (giữ đồng bộ Calm Workspace; desktop `>=960px` giữ nguyên; backup gốc tại `/tmp/option-2b.html.bak`, chưa commit git).
+- 2026-11-26 – duyệt kế hoạch Lịch Deadline PWA (local://deadline-tracker-plan.md): tách đa file, model v2, Agenda, tab mobile, Gộp/Thay thế khi nhập, xóa calendar.html. Builder: opus-builder.
+- 2026-11-26 – builder tự chọn: "7 ngày tới" tính cả hôm nay tới hết ngày thứ 7; mục đã xong không có badge; chế độ chỉ xem mở ở deadline chưa xong gần nhất; không có icon maskable.
+
+## Giả định chưa xác nhận
+- Tab mặc định dưới 960px luôn là "cal" (đã chốt 2026-11-27); giữ `Chỉ xem` trong Công cụ và giữ nguyên icon PWA hiện tại; `DL.barSpec` giữ nguyên trong `logic.js`.
+- [giả định] SOON_DAYS = 7 dùng chung cho tóm tắt header, bộ lọc Cần làm, số trên tab Agenda.
+- Đồng bộ PC ↔ điện thoại chỉ qua Xuất/Nhập JSON (localStorage tách theo origin; iOS tách Safari và PWA).
+
+## Việc đang dở / bước tiếp theo
+- 2026-11-27 – Đã hoàn tất promote Option 2B (Calm Workspace) vào app chính (`index.html`, `styles.css`, `app.js`), cập nhật PWA (`manifest.webmanifest`, `sw.js` cache `deadline-v2`) và tài liệu thiết kế (`DESIGN.md`, `PRODUCT.md`, `.impeccable/design.json`, `.impeccable/surfaces/calendar-html.md`), xóa `preview/`, tạo `.gitignore`, kiểm tra đạt toàn bộ qua Google Chrome headless + Python (0 lỗi console; desktop & mobile không tràn; `v2` persistence & `v1->v2` migration; `#plan=`; import `#importSkip`; offline SW `deadline-v2`), đổi nhánh sang `main` và chuẩn bị commit đầu tiên. Builder: `opus-builder`. `logic.js` sha256 giữ nguyên (`6d73e134446a1a43c837f9a5e1d0c1030928125321493b2d256b92cc008d4dcc`).
+- Còn lại: kiểm tra thủ công trên thiết bị điện thoại thật sau khi deploy HTTPS (nếu cần).
