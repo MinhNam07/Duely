@@ -63,6 +63,21 @@ const dayNum = (d: Date): number =>
 
 export const diff = (a: string, b: string): number => dayNum(parse(b)) - dayNum(parse(a));
 
+/** Số ngày T2–T6 trong [a, b], a <= b. */
+export function countWeekdays(a: string, b: string): number {
+  if (!validKey(a) || !validKey(b)) return 0;
+  const total = diff(a, b) + 1;
+  if (total <= 0) return 0;
+  const full = Math.floor(total / 7);
+  let n = full * 5;
+  let dow = parse(a).getDay();
+  for (let i = 0; i < total % 7; i++) {
+    if (dow !== 0 && dow !== 6) n++;
+    dow = (dow + 1) % 7;
+  }
+  return n;
+}
+
 export const addDays = (k: string, n: number): string => {
   const d = parse(k);
   d.setDate(d.getDate() + n);

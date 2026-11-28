@@ -253,6 +253,7 @@ export function mountStaticIcons(): void {
   $("btnNew").prepend(svgIcon("plus", 14));
   $("btnSyncNow").prepend(svgIcon("upload", 14));
   $("btnTags").prepend(svgIcon("tag", 14));
+  $("btnRangeMode").replaceChildren(svgIcon("calendar", 14), el("span", { id: "rangeModeLbl", text: "Chọn khoảng" }));
   $("btnShare").prepend(svgIcon("share", 14));
   $("btnExport").prepend(svgIcon("download", 14));
   $("btnImport").prepend(svgIcon("import", 14));

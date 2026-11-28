@@ -17,7 +17,8 @@ import {
   restoreFocus,
   svgIcon,
 } from "./ui/dom";
-import { openDayDetail, renderBackupInfo, renderDayDetailDialog, renderLeftRail, renderRangeModule } from "./ui/sidebar";
+import { openShareDialog, renderRangeTray } from "./ui/range-tray";
+import { openDayDetail, renderBackupInfo, renderDayDetailDialog, renderLeftRail } from "./ui/sidebar";
 import { createController, type AppController } from "./ui/state";
 import { createDefaultDrafts, createUiContext, type MobTab, type UiActions, type UiContext } from "./ui/ui-context";
 
@@ -119,9 +120,11 @@ interface NavigatorWithStandalone extends Navigator {
   }
 
   function render(): void {
-    const { sel } = ctrl.getState();
-    if (lastSelectedDate !== null && lastSelectedDate !== sel) clearDraftDates();
-    lastSelectedDate = sel;
+    const { sel, awaitEnd } = ctrl.getState();
+    if (!awaitEnd) {
+      if (lastSelectedDate !== null && lastSelectedDate !== sel) clearDraftDates();
+      lastSelectedDate = sel;
+    }
     layoutRails();
     if (mqWide.matches) updateRailToggle();
     renderBackupInfo(ctx);
@@ -129,7 +132,7 @@ interface NavigatorWithStandalone extends Navigator {
     renderDayDetailDialog(ctx);
     renderLeftRail(ctx);
     renderGrid(ctx);
-    renderRangeModule(ctx);
+    renderRangeTray(ctx);
     renderMonthsStrip(ctx);
     qaApi.renderQaChips();
     renderSyncStatus(ctx, ctrl.getSyncStatus());
@@ -360,19 +363,29 @@ interface NavigatorWithStandalone extends Navigator {
       dlg.showModal();
       $("confirmOk").focus();
     },
+    onRangeCommitted() {
+      if (!isMobile() || drafts.mobTab !== "cal") return;
+      const tray = $("rangeTray");
+      const rect = tray.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > $("mobDock").getBoundingClientRect().top) {
+        tray.scrollIntoView({ block: "nearest" });
+      }
+    },
     onRangePreview(r) {
       const s = ctrl.getState();
       const containerId = s.calView === "year" ? "yearGrid" : "grid";
       const box = document.getElementById(containerId);
       if (box) for (const cell of box.querySelectorAll<HTMLElement>("[data-k]")) {
         const k = cell.dataset.k || "";
-        cell.classList.toggle("sel", k === s.sel || k === s.end);
+        const selected = r ? k === r[0] || k === r[1] : k === s.sel;
+        cell.classList.toggle("sel", selected);
+        cell.setAttribute("aria-pressed", String(selected));
         cell.classList.toggle("rng", !!(r && k >= r[0] && k <= r[1]));
         cell.classList.toggle("rng-start", !!(r && k === r[0]));
         cell.classList.toggle("rng-end", !!(r && k === r[1]));
       }
       $("appRoot").dataset.range = r || s.rangeMode ? "1" : "0";
-      renderRangeModule(ctx);
+      renderRangeTray(ctx);
     },
     onTagRenamed(oldKey, newName) {
       if (tagKey(drafts.addDraft.tag) === oldKey) {
@@ -541,13 +554,16 @@ interface NavigatorWithStandalone extends Navigator {
     closeTools(false);
     void ctrl.syncNow("manual");
   });
-  $("btnShare").addEventListener("click", async () => {
-    await ctrl.generateShareLink();
-    const inp = document.querySelector<HTMLInputElement>("#rangeModule .share-row input");
-    if (inp && inp.getClientRects().length > 0) {
-      inp.focus();
-      inp.select();
-    }
+  for (const id of ["btnShare", "mobBtnShare"]) {
+    const trigger = $(id);
+    trigger.addEventListener("click", () => {
+      if (id === "btnShare") closeTools(false);
+      void openShareDialog(ctx, trigger);
+    });
+  }
+  $("btnRangeMode").addEventListener("click", () => {
+    if (isMobile() && !ctrl.getState().rangeMode) drafts.mobTab = "cal";
+    ctrl.toggleRangeMode();
   });
   $("btnExport").addEventListener("click", () => ctrl.exportJSON());
   $("btnExportIcs").addEventListener("click", () => {
@@ -631,11 +647,6 @@ interface NavigatorWithStandalone extends Navigator {
   $("mobBtnSyncNow").addEventListener("click", () => {
     void ctrl.syncNow("manual");
   });
-  $("mobBtnShare").addEventListener("click", async () => {
-    await ctrl.generateShareLink();
-    const row = document.querySelector("#rangeModule .share-row");
-    if (row) row.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  });
   $("mobBtnExport").addEventListener("click", () => ctrl.exportJSON());
   $("mobBtnExportIcs").addEventListener("click", () => ctrl.exportICS());
   $("mobBtnImport").addEventListener("click", () => {
@@ -666,14 +677,13 @@ interface NavigatorWithStandalone extends Navigator {
     restoreDialogFocus();
   });
 
-  bindCalGridNav(ctx, $("grid"), "#grid .cell");
-  bindCalGridNav(ctx, $("yearGrid"), "#yearGrid .ycell");
+  const cancelGridGesture = bindCalGridNav(ctx);
 
   document.addEventListener("click", (e) => {
     if (!ctrl.range() || e.shiftKey || document.querySelector("dialog[open]")) return;
     const target = e.target;
     if (!(target instanceof Element) || !target.isConnected) return;
-    if (target.closest("dialog, #grid .cell, #yearGrid .ycell, button, a, input, select, textarea, label, summary, [role='button'], [role='link'], [contenteditable], [data-no-drag]")) return;
+    if (target.closest("dialog, #rangeTray, #grid .cell, #yearGrid .ycell, button, a, input, select, textarea, label, summary, [role='button'], [role='link'], [contenteditable], [data-no-drag]")) return;
     ctrl.clearRange();
   });
 
@@ -746,7 +756,15 @@ interface NavigatorWithStandalone extends Navigator {
         cell?.focus({ preventScroll: true });
       }
       if (ctrl.getState().editingId) ctrl.cancelEdit();
-      else if (ctrl.range()) ctrl.clearRange();
+      else if (!inInput) {
+        const { preview, rangeMode } = ctrl.getState();
+        const fromTray = !!active?.closest("#rangeTray");
+        cancelGridGesture();
+        if (!(active instanceof HTMLInputElement) && (preview || rangeMode || ctrl.range())) {
+          ctrl.clearRange();
+          if (fromTray && $("btnRangeMode").getClientRects().length) $("btnRangeMode").focus();
+        }
+      }
     },
   });
 

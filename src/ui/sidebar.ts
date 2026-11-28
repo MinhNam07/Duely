@@ -2,21 +2,18 @@ import {
   agendaList,
   allTags,
   diff,
-  fmt,
   fmtDM,
   isOverdue,
   longFmt,
-  overlapsRange,
   parseQuickAdd,
   RECURRENCE_LABELS,
-  sortAgenda,
   sortDay,
   tagKey,
   TITLE_MAX,
 } from "../../shared/logic";
 import type { AgendaFilter, Priority } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
-import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
+import { $, el, svgIcon, warnIcon } from "./dom";
 import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect, renderDenseRow } from "./task-row";
 import type { UiContext } from "./ui-context";
 
@@ -392,118 +389,9 @@ export function renderDayDetailDialog(ctx: UiContext): void {
 }
 
 export function openDayDetail(ctx: UiContext, date: string): void {
-  ctx.ctrl.select(date, false);
+  ctx.ctrl.gotoDate(date);
   const dialog = $<HTMLDialogElement>("dayDetailDialog");
   if (!dialog.open) dialog.showModal();
-}
-
-export function renderRangeModule(ctx: UiContext): void {
-  const s = ctx.ctrl.getState();
-  const r = ctx.ctrl.range();
-  const mod = $("rangeModule");
-  mod.hidden = false;
-
-  let rangeContent: HTMLElement;
-  if (r) {
-    const n = diff(r[0], r[1]);
-    const spanDays = n + 1;
-    const w = Math.floor(n / 7);
-    const d = n % 7;
-    const sorted = sortAgenda(s.data.filter((it) => overlapsRange(it, r[0], r[1])));
-
-    rangeContent = el(
-      "div",
-      {},
-      el(
-        "div",
-        { class: "range-readout" },
-        el("strong", {
-          text: n + " ngày · " + [w ? w + " tuần" : "", d || !w ? d + " ngày" : ""].filter(Boolean).join(" "),
-        }),
-        el("span", { text: spanDays + " ngày tính cả hai đầu · " + fmt(r[0]) + " đến " + fmt(r[1]) }),
-      ),
-      sorted.length
-        ? el(
-            "ul",
-            { class: "dlist", "data-where": "range", style: "max-height:240px;" },
-            sorted.map((it) => renderDenseRow(ctx, it, "range", true)),
-          )
-        : el("div", { class: "empty-box", "data-where": "range", tabindex: "-1", text: "Không có deadline trong khoảng này." }),
-    );
-  } else {
-    rangeContent = el("div", {
-      class: "empty-box",
-      text: s.rangeMode ? "Chọn ngày đầu, rồi chọn ngày cuối." : "Bật Đếm khoảng hoặc kéo qua các ngày trên lịch.",
-    });
-  }
-
-  let shareEl: HTMLDivElement | null = null;
-  let shareNoteEl: HTMLParagraphElement | null = null;
-  if (s.shareLink) {
-    const inp = el("input", {
-      type: "text",
-      readonly: true,
-      value: s.shareLink,
-      "aria-label": "Link chia sẻ chỉ xem",
-    });
-    shareEl = el(
-      "div",
-      { class: "share-row" },
-      inp,
-      el("button", {
-        type: "button",
-        class: "cbtn",
-        text: "Chép",
-        onclick: () => {
-          inp.select();
-          ctx.ctrl.copyText(inp.value);
-        },
-      }),
-      typeof navigator.share === "function"
-        ? el("button", {
-            type: "button",
-            class: "cbtn",
-            text: "Gửi qua app",
-            onclick: () => navigator.share({ title: "Duely", url: inp.value }).catch(() => {}),
-          })
-        : null,
-    );
-    if (location.protocol === "file:") {
-      shareNoteEl = el("p", {
-        class: "share-note warn",
-        text: "Đang mở file cục bộ: link tạo ra chỉ dùng trên máy này. Hãy host hoặc dùng Xuất JSON để gửi máy khác.",
-      });
-    } else if (s.shareLink.length > 8000) {
-      shareNoteEl = el("p", {
-        class: "share-note warn",
-        text: "Link khá dài (" + s.shareLink.length + " ký tự), một số trình duyệt có thể cắt.",
-      });
-    }
-  }
-
-  mod.replaceChildren(
-    el(
-      "div",
-      { class: "mod-head" },
-      el("h2", { text: "Đếm khoảng & chia sẻ" }),
-      el(
-        "div",
-        { style: "display:flex;gap:4px;" },
-        el("button", {
-          type: "button",
-          class: "micro",
-          "aria-pressed": s.rangeMode ? "true" : "false",
-          text: s.rangeMode ? "Đang đếm" : "Đếm khoảng",
-          onclick: () => {
-            if (isMobile() && !s.rangeMode) ctx.drafts.mobTab = "cal";
-            ctx.ctrl.toggleRangeMode();
-          },
-        }),
-        r ? el("button", { type: "button", class: "micro", text: "Bỏ", onclick: () => ctx.ctrl.clearRange() }) : null,
-      ),
-    ),
-    el("div", { class: "mod-body" }, rangeContent, shareEl, shareNoteEl),
-  );
 }
 
 export function renderBackupInfo(ctx: UiContext): void {

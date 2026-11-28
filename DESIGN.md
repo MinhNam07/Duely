@@ -1,6 +1,6 @@
 ---
 name: Duely
-description: Lịch theo dõi deadline cá nhân theo hướng Điều Phối · Calm Workspace, font sans hệ thống tabular-nums, Bento 3 cột, dải mật độ 12 tháng, chạy offline như PWA.
+description: Lịch theo dõi deadline cá nhân theo hướng Điều Phối · Calm Workspace, font sans hệ thống tabular-nums, Bento hai cột, dải mật độ 12 tháng, chạy offline như PWA.
 colors:
   bg: "#F7F7F5"
   surface: "#FFFFFF"
@@ -129,7 +129,7 @@ Duely dùng Vite + TypeScript, lưu trên thiết bị bằng IndexedDB; đồng
 
 **Creative North Star: "Điều Phối · Calm Workspace"**
 
-Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5`, thẻ trắng `#FFFFFF`, viền hairline `rgba(55, 53, 47, 0.09)` và bo góc theo thang (`12px` / `8px` / `6px`). Hệ thống tổ chức theo Bento 3 cột từ `1440px` (Quá hạn & Danh sách việc | Lịch tháng | Chi tiết ngày & Đếm khoảng/Chia sẻ) kết hợp dải mật độ 12 tháng (`T1`–`T12`) bên dưới, giúp chủ lịch nhìn ra ngày hôm nay, việc quá hạn và nhịp tải cả năm trong một khung nhìn.
+Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5`, thẻ trắng `#FFFFFF`, viền hairline `rgba(55, 53, 47, 0.09)` và bo góc theo thang (`12px` / `8px` / `6px`). Hệ thống tổ chức theo Bento hai cột từ `960px` (Quá hạn & Danh sách việc | Lịch), kết hợp dải mật độ 12 tháng (`T1`–`T12`) bên dưới, giúp chủ lịch nhìn ra ngày hôm nay, việc quá hạn và nhịp tải cả năm trong một khung nhìn.
 
 **Key Characteristics:**
 - Nền ấm dịu `#F7F7F5`, thẻ trắng `#FFFFFF`, đường viền mảnh `rgba(55, 53, 47, 0.09)`, hạn chế đổ bóng (chỉ dùng bóng nhẹ cho toast trạng thái và các popover/hộp thoại nổi: chọn tháng/năm, đồng hồ 24h, quản lý nhãn).
@@ -168,7 +168,7 @@ Kích hoạt theo `prefers-color-scheme: dark` (trừ khi chọn Sáng) hoặc `
 ### Hierarchy & Scale
 Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-base` (`14px`), `--fs-md` (`16px`), `--fs-lg` (`18px`), `--fs-xl` (`22px`).
 - **Display** (`--fs-xl` `22px`, `700`, `1.15`, `-0.015em` trên cả desktop và mobile): tiêu đề ứng dụng `Duely` trên command bar.
-- **Figure** (`--fs-xl` `22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); kết quả đếm khoảng và đồng hồ chọn giờ `--fs-lg` (`18px`).
+- **Figure** (`--fs-xl` `22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); kết quả trong Khoảng ngày cũng dùng `--fs-xl`; đồng hồ chọn giờ dùng `--fs-lg` (`18px`).
 - **Dialog / Section Heading** (`--fs-md` `16px`, `650`): tiêu đề hộp thoại; các input/select trên mobile `< 960px` giữ `16px` (`--fs-md`) chống zoom iOS.
 - **Module Title** (`--fs-base` `14px`, `650`): tiêu đề các thẻ Bento, dải 12 tháng, ngày đang chọn ở Inspector.
 - **Body** (`--fs-base` `14px`, `400`, `1.45`): tên việc, đoạn văn bản, mục cài đặt.
@@ -178,13 +178,13 @@ Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-ba
 ## Layout
 
 - **Command bar trên cùng:** tiêu đề `Duely`, chỉ báo đồng bộ, tìm kiếm toàn cục (`/`), nút `+ Deadline` và telemetry (`Quá hạn N`, `7 ngày tới N`, `Đã xong N`). Menu `Công cụ` tách `Đồng bộ ngay` khỏi nhóm `Sao lưu thủ công` (`Xuất JSON` / `Nhập JSON`); cùng menu có đi tới ngày, quản lý nhãn, chia sẻ, xuất `.ics` và cài đặt giao diện.
-- **Desktop (`≥1440px`, trang tối đa `1680px`):** Bento `260px minmax(0, 1fr) 260px`. Cột trái thu/mở được; nút mở nêu số việc quá hạn.
+- **Desktop (`≥1440px`, trang tối đa `1680px`):** Bento `280px minmax(0, 1fr)`. Cột trái thu/mở được, khi thu lịch chiếm trọn chiều rộng; nút mở nêu số việc quá hạn.
   - Trái: Thẻ `Quá hạn` (ẩn khi không có) + `Danh sách việc` (`#agendaModule`, 3 bộ lọc `7 ngày tới`, `Chưa xong`, `Đã xong` + lọc nhãn + `Dọn đã xong`). Danh sách luôn hiện đầy đủ kết quả theo bộ lọc, kể cả khi chọn Hôm nay; việc quá hạn ở thẻ `Quá hạn` riêng, pill `Quá hạn` trên command bar cuộn tới thẻ đó.
-  - Giữa: chuyển đổi `Tháng | Năm` (`.cal-view-seg`, phím `V`) ngay đầu thẻ; chế độ **Tháng** dùng lưới 7 cột (bắt đầu Thứ Hai, T2…CN), đầu thẻ có cụm điều hướng (`‹ T{prev}`, `Tháng X, YYYY ▾`, `T{next} ›`), chân lưới có chú giải nhãn bấm lọc nhanh ; nút `Đếm khoảng` nằm ở module khoảng ngày. Chế độ **Năm** (`#yearGrid`) thay thế lưới tháng và ẩn dải mật độ 12 tháng: hiển thị đầy đủ 12 tháng (`3` cột từ `960px`, `2` cột `600–959px`, `1` cột `< 600px`), mỗi ô ngày `.ycell` có số ngày, chấm màu trạng thái/dải (`.ydot.span`), nền khoảng chọn xuyên tháng khi kéo chuột hoặc `Shift + click`, và bấm tiêu đề tháng để nhảy thẳng về tháng đó. Việc kéo dài nhiều ngày (`startDate → date`) trên lưới tháng có tag `BĐ` / `X/Y` / `Hạn` và viền nét đứt `.is-span-mid` ở các ngày giữa.
-  - Phải: `Chi tiết ngày` (form thêm nhanh hỗ trợ thêm ngày `Bắt đầu` tùy chọn + danh sách việc trong ngày kèm chip `Ngày X/Y · BĐ → Hạn`) + `Đếm khoảng & chia sẻ` (hiển thị thống kê, danh sách việc và chia sẻ, không có form tạo). Bấm ngày trong khoảng đã chọn mở Quick-Add với hai mốc điền sẵn, chọn `1 việc kéo dài` hoặc `Mỗi ngày 1 việc` (tối đa 60 ngày); bấm ngoài khoảng chỉ bỏ chọn. Form thêm nhanh thu gọn còn một ô `Thêm vào DD/MM` (Enter để thêm); `Giờ` / `Ưu tiên` / `Nhãn` / nút `Thêm deadline` chỉ mở ra khi form được focus hoặc đã có nháp, thu lại khi focus rời đi mà chưa nhập gì.
+  - Giữa: chuyển đổi `Tháng | Năm` (`.cal-view-seg`, phím `V`) ngay đầu thẻ; chế độ **Tháng** dùng lưới 7 cột (bắt đầu Thứ Hai, T2…CN), đầu thẻ có cụm điều hướng (`‹ T{prev}`, `Tháng X, YYYY ▾`, `T{next} ›`), chân lưới có chú giải nhãn bấm lọc nhanh; nút `Chọn khoảng` nằm ở đầu lịch. Chế độ **Năm** (`#yearGrid`) thay thế lưới tháng và ẩn dải mật độ 12 tháng: hiển thị đầy đủ 12 tháng (`3` cột từ `960px`, `2` cột `600–959px`, `1` cột `< 600px`), mỗi ô ngày `.ycell` có số ngày, chấm màu trạng thái/dải (`.ydot.span`), nền khoảng chọn xuyên tháng khi kéo chuột hoặc `Shift + click`, và bấm tiêu đề tháng để nhảy thẳng về tháng đó. Việc kéo dài nhiều ngày (`startDate → date`) trên lưới tháng có tag `BĐ` / `X/Y` / `Hạn` và viền nét đứt `.is-span-mid` ở các ngày giữa.
+  - Tray **Khoảng ngày** dock dưới lưới tháng/năm, trên phần chú giải. Không có cột phải trên desktop. Bấm ngày trong khoảng đã chọn mở Quick-Add với hai mốc điền sẵn, chọn `1 việc kéo dài` hoặc `Mỗi ngày 1 việc` (tối đa 60 ngày); bấm ngoài khoảng chỉ bỏ chọn.
   - Dưới cùng: dải mật độ 12 tháng (`T1`–`T12`) dạng lưới 12 cột + dòng gợi ý 4 phím chính (`#kbdHint`) kèm nút `Xem tất cả phím tắt và mẹo ?` mở hộp `Phím tắt & mẹo` (`#helpDialog`, phím `?`, cũng có trong `Công cụ` và thẻ Công cụ mobile (`Phím tắt & mẹo`); mobile chỉ hiện phần mẹo). Thông báo và nút `Hoàn tác` (kèm `Ctrl/⌘ Z`) hiện thành toast nổi giữa đáy màn hình ở mọi kích thước, có nút `×`. Mọi thao tác sửa dữ liệu đều hoàn tác được (một mức): thao tác nhẹ (thêm, xong/mở lại, sửa, dời) có toast Hoàn tác tự ẩn sau 8 giây, `Ctrl/⌘ Z` vẫn dùng được; thao tác nặng (xóa, nhập, lên lại kế hoạch, dọn đã xong) giữ toast tới khi xử lý; toast thường tự ẩn sau 4 giây. Liên kết ẩn `Tới lịch` là điểm Tab đầu tiên, đưa focus thẳng vào ô ngày đang chọn. App vẽ lại nền (60 giây, quay lại cửa sổ, tab khác đổi dữ liệu) giữ nguyên phần tử đang focus.
-- **Laptop và tablet ngang (`960–1439px`):** Cột trái `280px`, hai tab `Danh sách việc` (gồm Quá hạn) và `Chi tiết ngày`. Bấm ngày để mở chi tiết; chọn khoảng giữ nguyên tab. `Đếm khoảng & chia sẻ` ở dưới lịch.
-- **Ô lịch hẹp (container query `cell`):** `< 150px` ẩn chữ `Gấp`; `< 128px` ẩn thêm giờ (giờ đầy đủ ở Chi tiết ngày). Lưới chia đều bảy cột, khe 1px, ô desktop cao tối thiểu 112px. Đo trong WebKit ở viewport 1440px: ô rộng 121,1px khi hai rail mở, 160,6px khi thu cột trái.
+- **Laptop và tablet ngang (`960–1439px`):** Bento hai cột `280px minmax(0, 1fr)`: cột trái chứa Quá hạn và Danh sách việc, lịch và tray dùng cột còn lại. Bấm ngày mở hộp thoại Chi tiết ngày như desktop.
+- **Ô lịch hẹp (container query `cell`):** `< 150px` ẩn chữ `Gấp`; `< 128px` ẩn thêm giờ (giờ đầy đủ ở Chi tiết ngày). Lưới chia đều bảy cột, khe 1px, ô desktop cao tối thiểu 112px.
 - **Form tạo việc:** Inspector và Quick-Add dùng chung nháp, chọn nhãn bằng chip danh mục và checklist. `Checklist` thu gọn mặc định; khi mở, nút trở thành tiêu đề của khung chứa một dòng nhập và nút `Thêm bước`. Đủ 20 dòng thì nút thêm bị vô hiệu hóa và có lời giải thích tại chỗ; `Ctrl/⌘+Enter` gửi form. Nhãn thông minh `#tag` chỉ nhận nhãn có sẵn; lựa chọn chip được ưu tiên. Form sửa việc giữ bộ nhập nhãn và bước riêng.
 - Trong Chi tiết ngày trên desktop, có thể hoàn tác một lần dòng checklist có nội dung vừa xóa; khi đủ 20 dòng, Hoàn tác dùng một dòng trống, hoặc yêu cầu xóa nội dung một dòng trước nếu không có dòng trống.
 - **Thao tác trên dòng việc (desktop):** `+1 ngày` / `+1 tuần` / `Sửa` / `Xóa` hiện khi rê chuột hoặc có focus trong dòng; `+1 ngày` dời từ ngày hạn hiện tại, kể cả việc quá hạn; bàn phím vẫn Tab tới được; `Xóa` đẩy sang mép phải để khó bấm nhầm.
@@ -194,7 +194,7 @@ Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-ba
   - Toast trạng thái nằm phía trên dock; ẩn gợi ý phím tắt.
   - Dòng việc chỉ hiện checkbox, nội dung và nút `⋯` (`.dmore`, `44×44px`, góc phải, `aria-expanded`); bấm `⋯` mới mở hàng `+1 ngày` / `+1 tuần` / `Sửa` / `Xóa` tại chỗ (mỗi lúc một dòng), nên dòng cao ~`66px` thay vì ~`130px`.
   - Mọi nút/ô nhập `>= 44px` (gồm cả `li.ditem .micro` `min-height: 44px` và `.djump::after` mở rộng vùng chạm `44px` trên tab `Việc`), input/select `16px` để iOS không tự zoom, tôn trọng `env(safe-area-inset-*)`.
-  - **Dưới `600px`:** ô lịch tháng cao tối thiểu `52px` (`padding: 4px`), ẩn dòng trích, giữ `.c-ov` (`!N`) trong `.c-head` tách hàng với dải chấm `.c-dots` (`overflow: hidden`) nên `+N` không đè `!N`; lưới Năm xếp `1` cột với `.ycell` cao tối thiểu `44px`; `.cal-view-seg button`, `.ymonth-btn`, `.foot-mob .cbtn.sm` đều đạt `>= 44px`; dưới `360px` thu gọn thêm padding ô, `.c-num`, `.c-ov` và `.cd` (`4.5px`) để vừa `320px`. **Từ `600px–959px`:** ô lịch tháng cao tối thiểu `72px`, hiện 1 dòng tóm tắt đầu tiên, lưới Năm xếp `2` cột. **Dưới `480px`:** dải 12 tháng chia 3 cột.
+  - **Dưới `600px`:** ô lịch tháng cao tối thiểu `52px` (`padding: 4px`), ẩn dòng trích, giữ `.c-ov` (`!N`) trong `.c-head` tách hàng với dải chấm `.c-dots` (`overflow: hidden`) nên `+N` không đè `!N`; lưới Năm xếp `1` cột với `.ycell` cao tối thiểu `44px`; `.cal-view-seg button`, `.ymonth-btn`, các nút trong `.rtray` đều đạt `>= 44px`; dưới `360px` thu gọn thêm padding ô, `.c-num`, `.c-ov` và `.cd` (`4.5px`) để vừa `320px`. **Từ `600px–959px`:** ô lịch tháng cao tối thiểu `72px`, hiện 1 dòng tóm tắt đầu tiên, lưới Năm xếp `2` cột. **Dưới `480px`:** dải 12 tháng chia 3 cột.
 
 ## Elevation & Depth
 
@@ -225,7 +225,9 @@ Chủ yếu phẳng với nền ấm `#F7F7F5` tạo phân lớp tự nhiên v�
 - Lưới Năm (`#yearGrid`) hiển thị đủ 12 tháng với đầy đủ các ngày, chấm màu trạng thái/quá hạn/xong/khoảng (`.ydot`), hỗ trợ điều hướng bàn phím, kéo chuột và `Shift + click` đếm khoảng xuyên tháng.
 
 ### Dialogs
-- `quickAddDialog` (`.qa-sheet`): bottom sheet thêm deadline trên `<960px` (bo góc trên `16px`, hỗ trợ ngày `Bắt đầu` + chế độ khoảng khi tạo từ `.foot-mob`, nút hành động sticky trên bàn phím ảo).
+- `.rtray` (**Khoảng ngày**): ẩn khi chưa chọn, hiện khi chờ mốc, kéo xem trước hoặc đã chốt. Hai ô **Từ/Đến** chọn lại từng mốc. Số ngày đi cùng số tuần và số ngày làm việc (T2–T6); **Tính cả hai đầu** mặc định tắt. Danh sách việc có thể thu gọn; chỉ khoảng đã chốt mới có thể tạo việc. Esc hoặc ✕ bỏ chọn.
+- `#shareDialog`: mở từ Công cụ, hiển thị bản chụp link chỉ xem để chép hoặc gửi qua ứng dụng; tách biệt với khoảng ngày.
+- `quickAddDialog` (`.qa-sheet`): bottom sheet thêm deadline trên `<960px` (bo góc trên `16px`, hỗ trợ ngày `Bắt đầu` + chế độ khoảng khi tạo từ `.rtray`, nút hành động sticky trên bàn phím ảo).
 - `replanDialog` (`.replan-dlg`): hộp thoại `Lên lại kế hoạch` đi qua từng việc quá hạn với gợi ý ngày (`1`–`4`), hiển thị tải ngày và nút hoàn tác cả phiên.
 - `clockDialog` (`.clock-dlg`): bộ chọn giờ đồng hồ 2 vòng 24h + chip mốc giờ nhanh.
 - `tagManagerDialog` (`.tag-dlg`): quản lý nhãn (tối đa 60 nhãn) với 9 màu Calm, color picker/hex tự do và xem trước đạt WCAG AA.

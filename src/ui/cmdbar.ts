@@ -85,7 +85,9 @@ export function renderCmdBar(ctx: UiContext): void {
 
   const root = $("appRoot");
   root.dataset.mob = ctx.drafts.mobTab;
-  root.dataset.range = ctx.ctrl.range() || s.rangeMode ? "1" : "0";
+  $("btnRangeMode").setAttribute("aria-pressed", String(s.rangeMode));
+  $("rangeModeLbl").textContent = s.rangeMode ? "Đang chọn…" : "Chọn khoảng";
+  root.dataset.range = s.preview || ctx.ctrl.range() || s.rangeMode ? "1" : "0";
   root.dataset.calView = s.calView;
   $("btnViewMonth").setAttribute("aria-pressed", s.calView === "month" ? "true" : "false");
   $("btnViewYear").setAttribute("aria-pressed", s.calView === "year" ? "true" : "false");

@@ -3,7 +3,6 @@ import {
   addDays,
   allTags,
   dayInfo,
-  diff,
   fmtDM,
   isOverdue,
   key,
@@ -31,12 +30,17 @@ function dayTitles(list: ReturnType<typeof sortDay>): string {
 
 function handleDayClick(ctx: UiContext, k: string, e: MouseEvent): void {
   const range = ctx.ctrl.range();
+  const s = ctx.ctrl.getState();
+  if (!e.shiftKey && !s.rangeMode && s.detailAfterEdge) {
+    openDayDetail(ctx, k);
+    return;
+  }
   if (!e.shiftKey && range) {
     if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
     else if (!ctx.ctrl.getState().readonly) ctx.actions.openQuickAdd(false, range);
     return;
   }
-  if (ctx.ctrl.getState().rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
+  if (s.rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
   else openDayDetail(ctx, k);
 }
 
@@ -68,7 +72,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
       const hasSpan = list.some((it) => !!it.startDate);
       const cls = ["ycell"];
       if (k === s.T) cls.push("today");
-      if (k === s.sel || k === s.end) cls.push("sel");
+      if ((r ? k === r[0] || k === r[1] : k === s.sel)) cls.push("sel");
       if (r && k >= r[0] && k <= r[1]) cls.push("rng");
       if (r && k === r[0]) cls.push("rng-start");
       if (r && k === r[1]) cls.push("rng-end");
@@ -88,7 +92,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
               longFmt(k) +
               (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
-            "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
+            "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
           },
@@ -151,7 +155,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
 
 export function renderGrid(ctx: UiContext): void {
   const s = ctx.ctrl.getState();
-  const r = ctx.ctrl.range();
+  const r = s.preview ?? ctx.ctrl.range();
   const isYear = s.calView === "year";
   const dowsEl = document.querySelector<HTMLElement>(".cal-dows");
   if (dowsEl) dowsEl.hidden = isYear;
@@ -234,7 +238,7 @@ export function renderGrid(ctx: UiContext): void {
       const cls = ["cell"];
       if (d.getMonth() !== s.view.m) cls.push("other");
       if (k === s.T) cls.push("today");
-      if (k === s.sel || k === s.end) cls.push("sel");
+      if ((r ? k === r[0] || k === r[1] : k === s.sel)) cls.push("sel");
       if (r && k >= r[0] && k <= r[1]) cls.push("rng");
       if (r && k === r[0]) cls.push("rng-start");
       if (r && k === r[1]) cls.push("rng-end");
@@ -281,7 +285,7 @@ export function renderGrid(ctx: UiContext): void {
               (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : "") +
               (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
-            "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
+            "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
           },
@@ -310,7 +314,7 @@ export function renderGrid(ctx: UiContext): void {
                           if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
                           else ctx.actions.openQuickAdd(false, range);
                         } else {
-                          ctx.ctrl.select(k, false);
+                          ctx.ctrl.gotoDate(k);
                           ctx.actions.focusAdd();
                         }
                       },
@@ -369,29 +373,10 @@ export function renderGrid(ctx: UiContext): void {
   );
   const legendEl = el("div", { class: "legend", role: "group", "aria-label": "Chú giải loại deadline" }, legendBtns);
 
-  let mobHint = "";
-  if (r) mobHint = fmtDM(r[0]) + " – " + fmtDM(r[1]) + " · " + diff(r[0], r[1]) + " ngày";
-  else if (s.rangeMode) mobHint = s.awaitEnd ? "Chạm ngày cuối của khoảng." : "Chạm ngày đầu, rồi ngày cuối.";
-
-  const footMob = el(
-    "div",
-    { class: "foot-mob" },
-    el("span", { text: mobHint }),
-    r && !s.readonly
-      ? el("button", {
-          type: "button",
-          class: "cbtn sm cbtn-pri",
-          text: "Đặt deadline",
-          onclick: () => ctx.actions.openQuickAdd(false, r),
-        })
-      : null,
-    r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctx.ctrl.clearRange() }) : null,
-    s.rangeMode
-      ? el("button", { type: "button", class: "cbtn sm", text: "Tắt đếm", onclick: () => ctx.ctrl.toggleRangeMode() })
-      : null,
-  );
-
-  $("calFoot").replaceChildren(legendEl, footMob);
+  if (!legendBtns.length) legendEl.append(el("span", {
+    class: "foot-hint", text: "Mẹo: kéo qua các ngày hoặc Shift + bấm để xem khoảng ngày.",
+  }));
+  $("calFoot").replaceChildren(legendEl);
 }
 
 export function renderMonthsStrip(ctx: UiContext): void {
@@ -526,22 +511,36 @@ export function createMonthPicker(ctx: UiContext) {
   return { isMonthPickerOpen, renderMonthPicker, closeMonthPicker };
 }
 
-export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: string): void {
+export function bindCalGridNav(ctx: UiContext): () => void {
   const stepMap: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-  elGrid.addEventListener("keydown", (e) => {
+  const center = $("calCenter");
+  const stage = $("calStage");
+  stage.addEventListener("keydown", (e) => {
     const step = stepMap[e.key];
-    if (step === undefined) return;
+    const cell = (e.target as Element).closest<HTMLElement>("[data-k]");
+    if (step === undefined || !cell?.dataset.k) return;
     e.preventDefault();
     const s = ctx.ctrl.getState();
-    const k = addDays(e.shiftKey && s.end ? s.end : s.sel, step);
-    setRefocus([itemSel + '[data-k="' + k + '"]']);
+    const grid = $(s.calView === "year" ? "yearGrid" : "grid");
+    const k = addDays(cell.dataset.k, step);
+    const selector = `#${grid.id} [data-k="${k}"]`;
+    if (!e.shiftKey && s.rangeMode) {
+      // Move focus without consuming the first/second tap. Enter selects the edge.
+      if (!grid.querySelector(selector)) {
+        ctx.ctrl.stepView(step > 0 ? 1 : -1);
+      }
+      const next = grid.querySelector<HTMLElement>(selector);
+      if (next) {
+        grid.querySelector('[tabindex="0"]')?.setAttribute("tabindex", "-1");
+        next.tabIndex = 0;
+        next.focus();
+      }
+      return;
+    }
+    setRefocus([selector]);
     ctx.ctrl.select(k, e.shiftKey);
   });
-  const center = $("calCenter");
-  if (center.dataset.gesturesBound) return;
-  center.dataset.gesturesBound = "1";
-  const stage = $("calStage");
-  type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; dragging: boolean; touchRange: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
+  type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; target: string | null; frame?: number; dragging: boolean; touchRange: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
   let g: Gesture | null = null;
   let suppressClick = false;
   let slideTimer: number | undefined;
@@ -550,10 +549,18 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     stage.classList.remove("is-sliding");
   };
   const activeGrid = () => ctx.ctrl.getState().calView === "year" ? $("yearGrid") : $("grid");
-  const clearEdge = () => { if (!g) return; if (g.timer) window.clearTimeout(g.timer); if (g.edgeTimer) window.clearTimeout(g.edgeTimer); if (g.edgeRepeat) window.clearInterval(g.edgeRepeat); g.timer = g.edgeTimer = g.edgeRepeat = undefined; g.edge = null; stage.removeAttribute("data-edge"); };
-  const cleanup = (finish: boolean, keepSlide = false) => {
+  const clearEdge = () => {
     if (!g) return;
-    const cur = g;
+    window.clearTimeout(g.edgeTimer);
+    window.clearInterval(g.edgeRepeat);
+    if (g.frame !== undefined) cancelAnimationFrame(g.frame);
+    g.frame = g.edgeTimer = g.edgeRepeat = undefined;
+    g.edge = null;
+    stage.removeAttribute("data-edge");
+  };
+  const cleanup = (keepSlide = false) => {
+    if (!g) return;
+    window.clearTimeout(g.timer);
     clearEdge();
     g = null;
     window.removeEventListener("pointermove", onMove);
@@ -561,12 +568,12 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     window.removeEventListener("pointercancel", onCancel);
     if (!keepSlide) { clearSlide(); stage.style.transform = ""; }
     center.classList.remove("is-dragging");
-    $("appRoot").dataset.dragging = "0";
-    if (finish && (cur.dragging || cur.swipeAxis === "x")) {
-      suppressClick = true;
-      window.setTimeout(() => { suppressClick = false; }, 60);
-    }
-    if (finish && cur.dragging) ctx.actions.render();
+  };
+  const cancel = () => {
+    if (g) suppressClick = true;
+    cleanup();
+    clearSlide();
+    ctx.ctrl.cancelRangePreview();
   };
   const cellAt = (x: number, y: number) => {
     const grid = activeGrid();
@@ -574,42 +581,56 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     const node = document.elementFromPoint(cx, cy)?.closest<HTMLElement>("[data-k]");
     return node && grid.contains(node) ? node : null;
   };
+  const previewAt = (key: string) => {
+    if (!g?.anchor) return;
+    g.target = key;
+    g.dragging = true;
+    center.classList.add("is-dragging");
+    ctx.ctrl.setRangePreview(g.anchor, key);
+  };
   const updateEdge = () => {
     if (!g?.dragging) return;
     const rect = activeGrid().getBoundingClientRect();
     const edge = getEdgeDir(g.lastX, g.lastY, rect, Math.min(28, rect.width * .08));
     if (edge === g.edge) return;
-    clearEdge(); if (!edge) return;
-    g.edge = edge; stage.dataset.edge = edge;
+    clearEdge();
+    if (!edge) return;
+    g.edge = edge;
+    stage.dataset.edge = edge;
+    const cur = g;
     const flip = () => {
-      if (!g || !g.anchor || g.edge !== edge) return;
+      if (g !== cur || cur.edge !== edge) return;
       ctx.ctrl.stepView(edge === "next" ? 1 : -1);
-      requestAnimationFrame(() => {
-        if (!g || !g.anchor || g.edge !== edge) return;
-        const target = cellAt(g.lastX, g.lastY);
-        if (target?.dataset.k) ctx.ctrl.setRangePreview(g.anchor, target.dataset.k);
+      cur.frame = requestAnimationFrame(() => {
+        if (g !== cur || cur.edge !== edge) return;
+        const k = cellAt(cur.lastX, cur.lastY)?.dataset.k;
+        if (k) previewAt(k);
       });
     };
-    g.edgeTimer = window.setTimeout(() => { flip(); if (g) g.edgeRepeat = window.setInterval(flip, 650); }, 450);
+    cur.edgeTimer = window.setTimeout(() => {
+      if (g !== cur) return;
+      flip();
+      cur.edgeRepeat = window.setInterval(flip, 650);
+    }, 450);
   };
   const onMove = (e: PointerEvent) => {
     if (!g || e.pointerId !== g.id) return;
     g.lastX = e.clientX; g.lastY = e.clientY;
     const dx = e.clientX - g.x, dy = e.clientY - g.y, dist = Math.hypot(dx, dy);
-    if (g.timer && dist > 8) { window.clearTimeout(g.timer); g.timer = undefined; }
-    if (g.touchRange && !g.dragging && dist > 4) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; }
-    if (e.pointerType === "touch" && !g.dragging && !ctx.ctrl.getState().rangeMode && g.swipeAxis !== "x" && Math.abs(dx) > 10 && Math.abs(dx) > 1.25 * Math.abs(dy)) g.swipeAxis = "x";
-    if (g.swipeAxis === "x" || g.dragging) { if (e.cancelable) e.preventDefault(); if (g.swipeAxis === "x" && !g.dragging) stage.style.transform = `translateX(${dx}px)`; }
+    if (dist > 8) window.clearTimeout(g.timer);
+    if (!g.dragging && e.pointerType === "touch" && !ctx.ctrl.getState().rangeMode && Math.abs(dx) > 10 && Math.abs(dx) > 1.25 * Math.abs(dy)) g.swipeAxis = "x";
+    const k = cellAt(e.clientX, e.clientY)?.dataset.k;
+    const startsDrag = k !== g.target && dist > 4 && (e.pointerType !== "touch" || g.touchRange);
+    if (k && g.anchor && (g.dragging || startsDrag)) previewAt(k);
     if (g.dragging) updateEdge();
-    const cell = cellAt(e.clientX, e.clientY);
-    const mouseDrag = e.pointerType === "mouse" && !!g.anchor && dist > 4;
-    if (cell?.dataset.k && g.anchor && (g.dragging || mouseDrag || (g.anchor !== cell.dataset.k && e.pointerType !== "touch"))) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; ctx.ctrl.setRangePreview(g.anchor, cell.dataset.k); updateEdge(); }
+    if (g.swipeAxis === "x" || g.dragging) { if (e.cancelable) e.preventDefault(); if (g.swipeAxis === "x" && !g.dragging) stage.style.transform = `translateX(${dx}px)`; }
   };
   const onUp = (e: PointerEvent) => {
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x;
     const dt = Math.max(1, performance.now() - g.t);
     if (!g.dragging && g.swipeAxis === "x") {
+      suppressClick = true;
       if (shouldCommitSwipe(dx, e.clientY - g.y, dt)) {
         const dir = dx < 0 ? 1 : -1;
         ctx.actions.stepMonth(dir);
@@ -620,36 +641,64 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
           stage.classList.add("is-sliding");
           stage.style.transform = "";
           slideTimer = window.setTimeout(clearSlide, 220);
-          cleanup(true, true);
+          cleanup(true);
         } else {
           stage.style.transform = "";
-          cleanup(true);
+          cleanup();
         }
       } else {
         clearSlide();
         stage.classList.add("is-sliding");
         stage.style.transform = "";
         slideTimer = window.setTimeout(clearSlide, 220);
-        cleanup(true, true);
+        cleanup(true);
       }
       return;
     }
-    cleanup(true);
+    const { anchor, target, dragging } = g;
+    const finalKey = dragging ? cellAt(e.clientX, e.clientY)?.dataset.k ?? target : null;
+    cleanup();
+    if (dragging && anchor && finalKey) {
+      suppressClick = true;
+      ctx.ctrl.commitRangeGesture(anchor, finalKey);
+    }
   };
-  const onCancel = (e: PointerEvent) => { if (g && e.pointerId === g.id) cleanup(false); };
-  center.addEventListener("pointerdown", (e) => {
-    if (g || (e.pointerType === "mouse" && e.button !== 0) || document.querySelector("dialog[open]") || ctx.actions.isMonthPickerOpen()) return;
+  const onCancel = (e: PointerEvent) => { if (g?.id === e.pointerId) cancel(); };
+  // An edge flip can detach the original click target. Swallow the follow-up click
+  // even if it lands on an ancestor; a fresh physical press is always independent.
+  document.addEventListener("pointerdown", () => { suppressClick = false; }, true);
+  stage.addEventListener("pointerdown", (e) => {
+    if (g || !e.isPrimary || e.button !== 0 || document.querySelector("dialog[open]") || ctx.actions.isMonthPickerOpen()) return;
     clearSlide();
     stage.style.transform = "";
     const target = e.target as Element;
-    if (target.closest("button:not([data-k]), input, a, select, [data-no-drag], .cal-nav, .cal-head-meta, .cal-bar-foot")) return;
+    if (target.closest("button:not([data-k]), input, a, select, [data-no-drag]")) return;
     const cell = target.closest<HTMLElement>("[data-k]");
     const s = ctx.ctrl.getState();
-    g = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, anchor: cell?.dataset.k || null, dragging: false, touchRange: !!cell && e.pointerType === "touch" && s.rangeMode, swipeAxis: null, edge: null, t: performance.now() };
-    if (cell && e.pointerType === "touch" && !s.rangeMode) g.timer = window.setTimeout(() => { if (!g || g.anchor === null) return; g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; const hint = $("calFoot").querySelector<HTMLElement>(".foot-mob > span"); if (hint) hint.textContent = "Đang chọn khoảng — kéo qua ngày khác hoặc ra mép để đổi tháng"; navigator.vibrate?.(12); ctx.ctrl.setRangePreview(g.anchor, g.anchor); }, 350);
+    const startKey = cell?.dataset.k ?? null;
+    const anchor = startKey && s.awaitEnd ? s.sel : startKey;
+    const touchRange = e.pointerType === "touch" && s.rangeMode && s.calView === "month";
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY,
+      anchor, target: startKey, dragging: false, touchRange, swipeAxis: null, edge: null, t: performance.now() };
+    if (startKey && e.pointerType === "touch" && !s.rangeMode) {
+      const cur = g;
+      cur.timer = window.setTimeout(() => {
+        if (g !== cur || cur.swipeAxis) return;
+        previewAt(startKey);
+        navigator.vibrate?.(12);
+        updateEdge();
+      }, 350);
+    }
     window.addEventListener("pointermove", onMove, { passive: false }); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onCancel);
   });
-  center.addEventListener("click", (e) => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; } }, true);
+  document.addEventListener("click", (e) => {
+    if (!suppressClick || e.detail === 0) return;
+    suppressClick = false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   window.addEventListener("touchmove", (e) => { if (g && (g.dragging || g.swipeAxis === "x") && e.cancelable) e.preventDefault(); }, { passive: false });
-  window.addEventListener("blur", () => cleanup(false)); document.addEventListener("visibilitychange", () => { if (document.hidden) cleanup(false); });
+  window.addEventListener("blur", cancel);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(); });
+  return cancel;
 }

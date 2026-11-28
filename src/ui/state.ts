@@ -104,6 +104,9 @@ export interface ControllerState {
   NOW: string;
   sel: string;
   end: string | null;
+  preview: [string, string] | null;
+  edgePick: { edge: "start" | "end"; temporary: boolean } | null;
+  detailAfterEdge: boolean;
   rangeMode: boolean;
   awaitEnd: boolean;
   view: { y: number; m: number };
@@ -114,7 +117,6 @@ export interface ControllerState {
   searchQuery: string;
   editingId: string | null;
   editingWhere: string | null;
-  shareLink: string;
   lastUndo: UndoEntry | null;
   items: DeadlineItem[];
   data: DeadlineItem[];
@@ -128,6 +130,7 @@ export interface ControllerHooks {
   onOpenImport?: (info: ImportSummary) => void;
   onOpenConfirm?: (title: string) => void;
   onDayReselected?: () => void;
+  onRangeCommitted?: () => void;
   onRangePreview?: (r: [string, string] | null) => void;
   onTagRenamed?: (oldKey: string, newName: string) => void;
   onTagDeleted?: (key: string) => void;
@@ -181,13 +184,16 @@ export function createController(hooks: ControllerHooks) {
   let end: string | null = null;
   let rangeMode = false;
   let awaitEnd = false;
+  let beforeAnchor: string | null = null;
+  let edgePick: ControllerState["edgePick"] = null;
+  let detailAfterEdge = false;
+  let preview: ControllerState["preview"] = null;
   let view = { y: parse(T).getFullYear(), m: parse(T).getMonth() };
   let calView: CalView = "month";
   let readonly = false;
   let shared: DeadlineItem[] = [];
   let items: DeadlineItem[] = [];
   let tagEntries: TagSyncEntry[] = [];
-  let shareLink = "";
   let agendaFilter: AgendaFilter = "soon";
   let agendaTag = "";
   let searchQuery = "";
@@ -396,7 +402,7 @@ export function createController(hooks: ControllerHooks) {
   }
 
   function range(): [string, string] | null {
-    if (!end || end === sel) return null;
+    if (end === null) return null;
     return sel < end ? [sel, end] : [end, sel];
   }
 
@@ -419,41 +425,61 @@ export function createController(hooks: ControllerHooks) {
     applyFocus();
   }
 
+  function finishRange(anchor: string, target: string): void {
+    beforeAnchor = null;
+    sel = anchor;
+    end = target;
+    detailAfterEdge = edgePick?.temporary === true;
+    if (detailAfterEdge) rangeMode = false;
+    awaitEnd = false;
+    edgePick = null;
+    preview = null;
+  }
+
   function select(k: string, extend = false): void {
     if (!validKey(k)) return;
-    if (extend) {
-      end = k === sel ? null : k;
-      awaitEnd = false;
-    } else if (rangeMode && !awaitEnd) {
+    const complete = extend || (rangeMode && awaitEnd);
+    if (complete) finishRange(sel, k);
+    else {
+      if (rangeMode) beforeAnchor = sel;
+      else if (k === sel) hooks.onDayReselected?.();
       sel = k;
       end = null;
-      awaitEnd = true;
-    } else if (rangeMode && awaitEnd) {
-      end = k === sel ? null : k;
-      awaitEnd = false;
-    } else {
-      if (k === sel) hooks.onDayReselected?.();
-      sel = k;
-      end = null;
-      awaitEnd = false;
+      preview = null;
+      detailAfterEdge = false;
+      awaitEnd = rangeMode;
     }
     const d = parse(k);
     if (d.getFullYear() !== view.y || d.getMonth() !== view.m) {
       view = { y: d.getFullYear(), m: d.getMonth() };
     }
     renderAll();
+    if (complete) hooks.onRangeCommitted?.();
   }
 
   function setRangePreview(anchor: string, target: string): boolean {
     if (!validKey(anchor) || !validKey(target)) return false;
-    const nextEnd = target === anchor ? null : target;
-    if (sel === anchor && end === nextEnd) return false;
-    sel = anchor;
-    end = nextEnd;
-    awaitEnd = false;
-    if (hooks.onRangePreview) hooks.onRangePreview(range());
+    const lo = anchor < target ? anchor : target;
+    const hi = anchor < target ? target : anchor;
+    if (preview?.[0] === lo && preview[1] === hi) return false;
+    preview = [lo, hi];
+    if (hooks.onRangePreview) hooks.onRangePreview(preview);
     else renderAll();
     return true;
+  }
+
+  function cancelRangePreview(): void {
+    if (!preview) return;
+    preview = null;
+    if (hooks.onRangePreview) hooks.onRangePreview(range());
+    else renderAll();
+  }
+
+  function commitRangeGesture(anchor: string, target: string): void {
+    if (!validKey(anchor) || !validKey(target)) return;
+    finishRange(anchor, target);
+    renderAll();
+    hooks.onRangeCommitted?.();
   }
 
   function setCalView(v: CalView): void {
@@ -482,38 +508,55 @@ export function createController(hooks: ControllerHooks) {
     view = { y, m };
     const first = y + "-" + pad(m + 1) + "-01";
     if (first === sel) hooks.onDayReselected?.();
+    resetRange();
     sel = first;
-    end = null;
-    awaitEnd = false;
     calView = "month";
     renderAll();
   }
 
   function goToday(): void {
     T = getTodayKey();
-    end = null;
-    awaitEnd = false;
+    resetRange();
     select(T, false);
   }
 
   function gotoDate(k: string): void {
     if (!validKey(k)) return;
-    end = null;
-    awaitEnd = false;
+    resetRange();
     select(k, false);
   }
 
+  function pickRangeEdge(edge: "start" | "end"): void {
+    const r = range();
+    if (!r || preview || awaitEnd) return;
+    edgePick = { edge, temporary: !rangeMode };
+    detailAfterEdge = false;
+    beforeAnchor = sel;
+    sel = edge === "start" ? r[1] : r[0];
+    end = null;
+    awaitEnd = rangeMode = true;
+    renderAll();
+  }
+
+  function resetRange(): void {
+    // A provisional anchor is not a new selected date (or a reason to discard a date draft).
+    if (beforeAnchor !== null) sel = beforeAnchor;
+    beforeAnchor = null;
+    end = null;
+    preview = null;
+    awaitEnd = rangeMode = detailAfterEdge = false;
+    edgePick = null;
+  }
+
   function toggleRangeMode(): void {
-    rangeMode = !rangeMode;
-    awaitEnd = false;
-    if (!rangeMode) end = null;
+    const next = !rangeMode;
+    resetRange();
+    rangeMode = next;
     renderAll();
   }
 
   function clearRange(): void {
-    end = null;
-    awaitEnd = false;
-    if (rangeMode) rangeMode = false;
+    resetRange();
     renderAll();
   }
 
@@ -574,7 +617,10 @@ export function createController(hooks: ControllerHooks) {
     lastUndo = { ...undoSnap, label: 'thêm "' + it.title + '"', soft: true };
     const rangeLbl = it.startDate ? fmtDM(it.startDate) + " → " + fmtDM(date) : fmtDM(date);
     if (save()) say("Đã thêm deadline " + rangeLbl + ".", false, true);
-    if (date !== sel && where !== "agenda" && where !== "range") sel = date;
+    if (date !== sel && where !== "agenda" && where !== "range") {
+      resetRange();
+      sel = date;
+    }
     renderAll();
     return true;
   }
@@ -1275,7 +1321,7 @@ export function createController(hooks: ControllerHooks) {
       say("Chưa có deadline nào để chia sẻ.", true);
       return "";
     }
-    shareLink = location.href.split("#")[0] + "#plan=" + (await encodePlan(toCompact(list)));
+    const shareLink = location.href.split("#")[0] + "#plan=" + (await encodePlan(toCompact(list)));
     if (location.protocol === "file:") {
       say("Đang mở file cục bộ: link tạo ra chỉ dùng trên máy này. Hãy host hoặc dùng Xuất JSON để gửi máy khác.", true, true);
     } else if (shareLink.length > 8000) {
@@ -1283,7 +1329,6 @@ export function createController(hooks: ControllerHooks) {
     } else {
       say("Đã tạo link chỉ xem (" + shareLink.length + " ký tự).", false, true);
     }
-    renderAll();
     return shareLink;
   }
 
@@ -1309,6 +1354,7 @@ export function createController(hooks: ControllerHooks) {
   }
 
   async function applyHash(): Promise<void> {
+    resetRange();
     const m = location.hash.match(/^#plan=([A-Za-z0-9_-]+)$/);
     editingId = null;
     editingWhere = null;
@@ -1331,7 +1377,7 @@ export function createController(hooks: ControllerHooks) {
       const r = await decodePlan(m[1]);
       readonly = true;
       shared = r.items;
-      shareLink = "";
+      resetRange();
       const today = getTodayKey();
       const first = sortAgenda(shared.filter(it => !it.done && it.date >= today))[0] || sortAgenda(shared)[0];
       if (first) {
@@ -1391,7 +1437,7 @@ export function createController(hooks: ControllerHooks) {
     } else if (where === "day") {
       targets.push("#dayDetailDialog .empty-box", '#dayDetailDialog .insp-add-form button[type="submit"]', "#dayDlgClose");
     } else if (where === "range") {
-      targets.push("#rangeModule .empty-box", "#rangeModule .mod-head button");
+      targets.push("#rangeTray .rt-actions button", "#rangeTray .rt-slot");
     }
     targets.push("#btnNew", "#dockNew");
     return targets;
@@ -1433,7 +1479,7 @@ export function createController(hooks: ControllerHooks) {
         }
         if (inTextInput && active instanceof HTMLElement) active.blur();
         if (editingId) cancelEdit();
-        else if (end) clearRange();
+        else if (!inTextInput && (end || preview || rangeMode)) clearRange();
         return;
       }
       if (inTextInput) return;
@@ -1662,7 +1708,9 @@ export function createController(hooks: ControllerHooks) {
       searchQuery,
       editingId,
       editingWhere,
-      shareLink,
+      preview,
+      edgePick,
+      detailAfterEdge,
       lastUndo,
       items,
       data: data(),
@@ -1674,6 +1722,8 @@ export function createController(hooks: ControllerHooks) {
     filteredAgenda,
     select,
     setRangePreview,
+    cancelRangePreview,
+    commitRangeGesture,
     setCalView,
     stepView,
     moveView,
@@ -1681,6 +1731,7 @@ export function createController(hooks: ControllerHooks) {
     goToday,
     gotoDate,
     toggleRangeMode,
+    pickRangeEdge,
     clearRange,
     setAgendaFilter,
     setAgendaTag,

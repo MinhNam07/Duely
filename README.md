@@ -5,10 +5,10 @@
 ## Tính năng chính
 
 ### 1. Lịch tháng, Xem năm & Điều hướng nhanh
-- Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Chủ nhật) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
+- Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Thứ Hai) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
 - Điều hướng tháng/năm ngay đầu lịch (`‹ Trước`, popover chọn nhanh Tháng/Năm, `Sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
 - Dải mật độ 12 tháng ở chế độ Tháng giúp quan sát phân bổ deadline theo từng tháng trong năm; bấm tiêu đề tháng ở Xem Năm hoặc ô tháng trên dải mật độ để nhảy thẳng về tháng đó.
-- Đếm khoảng ngày & đặt deadline theo khoảng: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch (kể cả xuyên tháng trong Xem Năm) để đếm số ngày, số tuần và lọc việc. Bấm ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
+- **Khoảng ngày**: dùng `Chọn khoảng`, giữ `Shift` + click hoặc kéo qua hai mốc trên lịch (kể cả xuyên tháng trong Xem Năm) để mở tray ngay dưới lịch. Bấm Từ/Đến để chọn lại một mốc; tray đếm ngày, tuần và ngày làm việc (T2–T6), có tùy chọn tính cả hai đầu và danh sách việc trong khoảng. Bấm ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
 
 ### 2. Quản lý Deadline (v2)
 - Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày bắt đầu tùy chọn (`startDate`), hạn chót (`date`), giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn. Việc kéo dài nhiều ngày hiển thị nhãn tiến độ (`BĐ`, `Ngày X/Y`, `Hạn`) nhưng chỉ tính 1 lần trong các bộ đếm theo hạn chót.
@@ -25,8 +25,8 @@
 - Đổi tên hoặc đổi màu nhãn tự động đồng bộ sang mọi deadline hiện có, bộ lọc và legend; xóa nhãn đang có việc dùng xác nhận trực tiếp trên dòng kèm hỗ trợ hoàn tác.
 
 ### 4. Giao diện thích ứng (Desktop & Mobile)
-- **Màn hình rất rộng (`>= 1600px`)**: bố cục Bento 3 cột (Quá hạn & Danh sách việc | Lịch tháng | Chi tiết ngày & Công cụ khoảng/chia sẻ) + dải 12 tháng.
-- **Laptop & tablet ngang (`960px–1599px`)**: lịch + cột phụ bên phải (`Quá hạn` → `Chi tiết ngày` → `Đếm khoảng & chia sẻ`) và `Danh sách việc` 2 cột trải ngang bên dưới.
+- **Desktop (`>= 1440px`)**: bố cục Bento hai cột (280px Quá hạn & Danh sách việc | Lịch) + dải 12 tháng; cột trái thu gọn được.
+- **Laptop & tablet ngang (`960px–1439px`)**: 2 cột — Quá hạn & Danh sách việc bên trái; lịch bên phải, tray Khoảng ngày chỉ hiện dưới lưới khi đang chọn hoặc đã có khoảng.
 - **Mobile (`< 960px`)**: thanh điều hướng đáy 4 nút (`Lịch` / `Việc` / `+ Mới` / `Công cụ`) cùng bottom sheet thêm nhanh.
 
 ### 5. Lưu trữ, Chia sẻ & Offline PWA
@@ -36,7 +36,7 @@
   - `calendar.meta.v1`: thời điểm sao lưu gần nhất. `calendar.theme`: giao diện (`light` / `dark`, không có = Tự động).
   - **Bản sao IndexedDB** (`lich-deadline` → `kv`): mỗi lần lưu cũng ghi một bản vào IndexedDB; khi mở app, nếu bản này mới hơn localStorage (localStorage bị xóa hoặc ghi lỗi) thì tự khôi phục. App xin `navigator.storage.persist()`, hiện "Sao lưu lần cuối" trong Công cụ và nhắc sao lưu khi quá 14 ngày.
   - **Bia mộ (tombstone)**: mục bị xóa được ghi `tombs: { id: thời điểm xóa }` (giữ 180 ngày) để khi Gộp file từ máy khác, mục đã xóa không bị "hồi sinh"; bản sửa mới hơn thời điểm xóa vẫn thắng.
-- **Chia sẻ chỉ xem**: tạo URL `#plan=` nén dữ liệu để người nhận xem toàn bộ kế hoạch mà không cần cài đặt hay chỉnh sửa.
+- **Chia sẻ chỉ xem**: mở hộp thoại trong Công cụ để chép hoặc gửi URL `#plan=` nén dữ liệu để người nhận xem toàn bộ kế hoạch mà không cần cài đặt hay chỉnh sửa.
 - **Xuất ra app Lịch (`.ics`)**: xuất các deadline chưa xong thành sự kiện iCalendar (giờ Việt Nam) kèm nhắc trước 30 phút (không có giờ: nhắc 9:00 sáng hôm đó; việc `Gấp` thêm một nhắc trước 1 ngày), để app Lịch của điện thoại/máy tính nhắc giúp kể cả khi Lịch Deadline đang đóng.
 - **Xuất / Nhập JSON**: xuất file `deadline-YYYY-MM-DD.json` (kèm danh sách nhãn ở chế độ thường, ẩn nhãn riêng khi đang `Xem trước bản chia sẻ`) và nhập lại theo chế độ `Gộp` hoặc `Thay thế toàn bộ` (tương thích ngược với file v1 và v2 cũ).
 - **Trên điện thoại**, Xuất JSON và `.ics` mở bảng chia sẻ của hệ thống (gửi qua Zalo, AirDrop, Lưu vào Tệp) thay vì tải xuống.
