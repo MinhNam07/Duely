@@ -690,6 +690,11 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   font-weight: 600;
   color: var(--muted);
 }
+@media (min-width: 960px) {
+  .month-viewport { overflow: hidden; overscroll-behavior-x: contain; }
+  .month-track { position: relative; }
+  .month-preview { position: absolute; top: 0; width: 100%; height: 100%; background: var(--surface); pointer-events: none; }
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -701,7 +706,7 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 }
 .cell { touch-action: pan-y pinch-zoom; }
 .grid.is-range-mode { touch-action: none; }
-.cell {
+.cell, .month-face {
   container: cell / inline-size;
   position: relative;
   background: var(--surface);
@@ -719,11 +724,11 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 }
 .cell, .ycell { -webkit-touch-callout: none; }
 .cell:hover { background: var(--cell-hover); }
-.cell.other { background: var(--cell-other); color: var(--faint-text); }
-.cell.other .c-num { color: var(--faint-text); font-weight: 500; }
-.cell.rng, .cell.rng:hover { background: var(--blue-wash); }
-.cell.sel { box-shadow: inset 0 0 0 2px var(--blue); z-index: 2; }
-.cell.rng-start::before, .cell.rng-end::after,
+.cell.other, .month-face.other { background: var(--cell-other); color: var(--faint-text); }
+:is(.cell, .month-face).other .c-num { color: var(--faint-text); font-weight: 500; }
+.cell.rng, .cell.rng:hover, .month-face.rng { background: var(--blue-wash); }
+:is(.cell, .month-face).sel { box-shadow: inset 0 0 0 2px var(--blue); z-index: 2; }
+:is(.cell, .month-face).rng-start::before, :is(.cell, .month-face).rng-end::after,
 .ycell.rng-start::before, .ycell.rng-end::after {
   content: "";
   position: absolute;
@@ -735,8 +740,8 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   transform: translateY(-50%);
   pointer-events: none;
 }
-.cell.rng-start::before, .ycell.rng-start::before { inset-inline-start: 3px; }
-.cell.rng-end::after, .ycell.rng-end::after { inset-inline-end: 3px; }
+:is(.cell, .month-face).rng-start::before, .ycell.rng-start::before { inset-inline-start: 3px; }
+:is(.cell, .month-face).rng-end::after, .ycell.rng-end::after { inset-inline-end: 3px; }
 .ycell.rng-start::before, .ycell.rng-end::after {
   inset-block-start: 1px;
   width: 5px;
@@ -757,7 +762,7 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
   font-size: var(--fs-sm);
   font-weight: 600;
 }
-.cell.today .c-num { background: var(--solid-today); color: var(--on-solid); font-weight: 700; }
+:is(.cell, .month-face).today .c-num { background: var(--solid-today); color: var(--on-solid); font-weight: 700; }
 .c-ov {
   font-size: var(--fs-xs);
   font-weight: 700;

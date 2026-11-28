@@ -1,4 +1,4 @@
-import { clampPointToRect, getEdgeDir, shouldCommitSwipe } from "./gesture";
+import { clampPointToRect, getEdgeDir, MONTH_WHEEL_SETTLE_MS, MonthWheelBurst, shouldCommitSwipe, wheelPixels } from "./gesture";
 import {
   addDays,
   allTags,
@@ -14,7 +14,7 @@ import {
   tagKey,
 } from "../../shared/logic";
 import type { ControllerState } from "./state";
-import { $, chevronIcon, el, isMobile, setRefocus, svgIcon, warnIcon } from "./dom";
+import { $, chevronIcon, el, isMobile, mqCompact, setRefocus, svgIcon, warnIcon } from "./dom";
 import type { UiContext } from "./ui-context";
 import { openDayDetail } from "./sidebar";
 
@@ -153,7 +153,157 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
   yg.replaceChildren(...cards);
 }
 
+// renderGrid can run independently of input (e.g. sync or a clock tick).
+// Invalidate before replacing real cells, without resetting the wheel tail lock.
+const invalidateMonthWheel = new WeakMap<UiContext, () => void>();
+
+function renderMonthCells(
+  ctx: UiContext, s: ControllerState, r: [string, string] | null,
+  grid: HTMLElement, view: ControllerState["view"], interactive: boolean,
+): void {
+  const first = new Date(view.y, view.m, 1);
+  const totalDays = new Date(view.y, view.m + 1, 0).getDate();
+  const firstDow = (first.getDay() + 6) % 7;
+  const rows = Math.ceil((firstDow + totalDays) / 7);
+  const cellCount = rows * 7;
+  const startKey = key(new Date(view.y, view.m, 1 - firstDow));
+
+  const keys: string[] = [];
+  for (let i = 0; i < cellCount; i++) keys.push(addDays(startKey, i));
+
+  let fKey = keys[0];
+  if (keys.includes(s.sel)) fKey = s.sel;
+  else if (keys.includes(s.T)) fKey = s.T;
+  else {
+    const firstOfMonth = key(first);
+    if (keys.includes(firstOfMonth)) fKey = firstOfMonth;
+  }
+
+  if (interactive) grid.classList.toggle("is-range-mode", s.rangeMode);
+  grid.replaceChildren();
+
+  for (const k of keys) {
+    const d = parse(k);
+    const list = sortDay(ctx.ctrl.listOf(k));
+    const info = dayInfo(list, s.T, s.NOW);
+
+    const cls = [interactive ? "cell" : "month-face"];
+    if (d.getMonth() !== view.m) cls.push("other");
+    if (k === s.T) cls.push("today");
+    if ((r ? k === r[0] || k === r[1] : k === s.sel)) cls.push("sel");
+    if (r && k >= r[0] && k <= r[1]) cls.push("rng");
+    if (r && k === r[0]) cls.push("rng-start");
+    if (r && k === r[1]) cls.push("rng-end");
+
+    const rowEls = list.slice(0, 3).map((it) => {
+      const ov = !it.done && isOverdue(it, s.T, s.NOW);
+      const urg = it.priority === "urgent" && !it.done;
+      const sp = it.startDate ? spanInfo(it, k) : null;
+      const rc = ["c-row"];
+      if (it.done) rc.push("done");
+      else if (ov) rc.push("ov");
+      if (urg) rc.push("urg");
+      if (sp && sp.isSpan) rc.push("is-span", "is-span-" + sp.role);
+      const spanTag =
+        sp && sp.isSpan
+          ? sp.role === "start"
+            ? "BĐ"
+            : sp.role === "end"
+              ? "Hạn"
+              : sp.dayIndex + "/" + sp.totalDays
+          : "";
+      return el(
+        "span",
+        { class: rc.join(" "), style: ctx.tagVarsStyle(it.tag) },
+        ov ? warnIcon(11) : null,
+        it.time ? el("span", { class: "tm", text: it.time }) : null,
+        el("span", { class: "tx", text: it.title }),
+        spanTag ? el("span", { class: "c-span-idx", text: spanTag }) : null,
+        urg ? el("span", { class: "gp", text: "Gấp" }) : null,
+        ov && it.tag ? el("span", { class: "tdot" }) : null,
+      );
+    });
+
+    grid.append(
+      el(
+        interactive ? "button" : "div",
+        interactive ? {
+          type: "button",
+          class: cls.join(" "),
+          "data-k": k,
+          tabindex: k === fKey ? "0" : "-1",
+          "aria-label":
+            longFmt(k) +
+            (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
+            (info.overdue ? ", " + info.overdue + " quá hạn" : "") +
+            (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
+          "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
+          "aria-current": k === s.T ? "date" : false,
+          onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
+        } : { class: cls.join(" ") },
+        el(
+          "span",
+          { class: "c-head" },
+          el("span", { class: "c-num", text: d.getDate() }),
+          el(
+            "span",
+            { style: "display:inline-flex;align-items:center;gap:4px;" },
+            info.overdue
+              ? el("span", { class: "c-ov", text: "!" + (info.overdue > 9 ? "9+" : info.overdue) })
+              : null,
+            interactive && !s.readonly
+              ? el(
+                  "span",
+                  {
+                    class: "c-add",
+                    "aria-hidden": "true",
+                    "data-no-drag": "true",
+                    title: "Thêm vào " + fmtDM(k),
+                    onclick: (e: Event) => {
+                      e.stopPropagation();
+                      const range = ctx.ctrl.range();
+                      if (range) {
+                        if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
+                        else ctx.actions.openQuickAdd(false, range);
+                      } else {
+                        ctx.ctrl.gotoDate(k);
+                        ctx.actions.focusAdd();
+                      }
+                    },
+                  },
+                  svgIcon("plus", 12),
+                )
+              : null,
+          ),
+        ),
+        list.length
+          ? el(
+              "span",
+              { class: "c-rows", "aria-hidden": "true" },
+              rowEls,
+              list.length > 3 ? el("span", { class: "c-more", text: "+" + (list.length - 3) + " mục khác" }) : null,
+            )
+          : null,
+        list.length
+          ? el(
+              "span",
+              { class: "c-dots", "aria-hidden": "true" },
+              list.slice(0, 3).map((it) =>
+                el("span", {
+                  class: "cd" + (it.done ? " done" : isOverdue(it, s.T, s.NOW) ? " ov" : ""),
+                  style: ctx.tagVarsStyle(it.tag),
+                }),
+              ),
+              list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null,
+            )
+          : null,
+      ),
+    );
+  }
+}
+
 export function renderGrid(ctx: UiContext): void {
+  invalidateMonthWheel.get(ctx)?.();
   const s = ctx.ctrl.getState();
   const r = s.preview ?? ctx.ctrl.range();
   const isYear = s.calView === "year";
@@ -181,13 +331,6 @@ export function renderGrid(ctx: UiContext): void {
     if (ctx.actions.isMonthPickerOpen()) ctx.actions.renderMonthPicker();
     renderYearGrid(ctx, s, r);
   } else {
-    const first = new Date(s.view.y, s.view.m, 1);
-    const totalDays = new Date(s.view.y, s.view.m + 1, 0).getDate();
-    const firstDow = (first.getDay() + 6) % 7;
-    const rows = Math.ceil((firstDow + totalDays) / 7);
-    const cellCount = rows * 7;
-    const startKey = key(new Date(s.view.y, s.view.m, 1 - firstDow));
-
     const prevDate = new Date(s.view.y, s.view.m - 1, 1);
     const nextDate = new Date(s.view.y, s.view.m + 1, 1);
     calPrevBtn.replaceChildren(svgIcon("prev", 14), el("span", { text: "T" + (prevDate.getMonth() + 1) }));
@@ -215,139 +358,7 @@ export function renderGrid(ctx: UiContext): void {
       : monthCount + " việc trong tháng";
     if (ctx.actions.isMonthPickerOpen()) ctx.actions.renderMonthPicker();
 
-    const keys: string[] = [];
-    for (let i = 0; i < cellCount; i++) keys.push(addDays(startKey, i));
-
-    let fKey = keys[0];
-    if (keys.includes(s.sel)) fKey = s.sel;
-    else if (keys.includes(s.T)) fKey = s.T;
-    else {
-      const firstOfMonth = monthPrefix + "-01";
-      if (keys.includes(firstOfMonth)) fKey = firstOfMonth;
-    }
-
-    const grid = $("grid");
-    grid.classList.toggle("is-range-mode", s.rangeMode);
-    grid.replaceChildren();
-
-    for (const k of keys) {
-      const d = parse(k);
-      const list = sortDay(ctx.ctrl.listOf(k));
-      const info = dayInfo(list, s.T, s.NOW);
-
-      const cls = ["cell"];
-      if (d.getMonth() !== s.view.m) cls.push("other");
-      if (k === s.T) cls.push("today");
-      if ((r ? k === r[0] || k === r[1] : k === s.sel)) cls.push("sel");
-      if (r && k >= r[0] && k <= r[1]) cls.push("rng");
-      if (r && k === r[0]) cls.push("rng-start");
-      if (r && k === r[1]) cls.push("rng-end");
-
-      const rowEls = list.slice(0, 3).map((it) => {
-        const ov = !it.done && isOverdue(it, s.T, s.NOW);
-        const urg = it.priority === "urgent" && !it.done;
-        const sp = it.startDate ? spanInfo(it, k) : null;
-        const rc = ["c-row"];
-        if (it.done) rc.push("done");
-        else if (ov) rc.push("ov");
-        if (urg) rc.push("urg");
-        if (sp && sp.isSpan) rc.push("is-span", "is-span-" + sp.role);
-        const spanTag =
-          sp && sp.isSpan
-            ? sp.role === "start"
-              ? "BĐ"
-              : sp.role === "end"
-                ? "Hạn"
-                : sp.dayIndex + "/" + sp.totalDays
-            : "";
-        return el(
-          "span",
-          { class: rc.join(" "), style: ctx.tagVarsStyle(it.tag) },
-          ov ? warnIcon(11) : null,
-          it.time ? el("span", { class: "tm", text: it.time }) : null,
-          el("span", { class: "tx", text: it.title }),
-          spanTag ? el("span", { class: "c-span-idx", text: spanTag }) : null,
-          urg ? el("span", { class: "gp", text: "Gấp" }) : null,
-          ov && it.tag ? el("span", { class: "tdot" }) : null,
-        );
-      });
-
-      grid.append(
-        el(
-          "button",
-          {
-            type: "button",
-            class: cls.join(" "),
-            "data-k": k,
-            tabindex: k === fKey ? "0" : "-1",
-            "aria-label":
-              longFmt(k) +
-              (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
-              (info.overdue ? ", " + info.overdue + " quá hạn" : "") +
-              (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
-            "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
-            "aria-current": k === s.T ? "date" : false,
-            onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
-          },
-          el(
-            "span",
-            { class: "c-head" },
-            el("span", { class: "c-num", text: d.getDate() }),
-            el(
-              "span",
-              { style: "display:inline-flex;align-items:center;gap:4px;" },
-              info.overdue
-                ? el("span", { class: "c-ov", text: "!" + (info.overdue > 9 ? "9+" : info.overdue) })
-                : null,
-              !s.readonly
-                ? el(
-                    "span",
-                    {
-                      class: "c-add",
-                      "aria-hidden": "true",
-                      "data-no-drag": "true",
-                      title: "Thêm vào " + fmtDM(k),
-                      onclick: (e: Event) => {
-                        e.stopPropagation();
-                        const range = ctx.ctrl.range();
-                        if (range) {
-                          if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
-                          else ctx.actions.openQuickAdd(false, range);
-                        } else {
-                          ctx.ctrl.gotoDate(k);
-                          ctx.actions.focusAdd();
-                        }
-                      },
-                    },
-                    svgIcon("plus", 12),
-                  )
-                : null,
-            ),
-          ),
-          list.length
-            ? el(
-                "span",
-                { class: "c-rows", "aria-hidden": "true" },
-                rowEls,
-                list.length > 3 ? el("span", { class: "c-more", text: "+" + (list.length - 3) + " mục khác" }) : null,
-              )
-            : null,
-          list.length
-            ? el(
-                "span",
-                { class: "c-dots", "aria-hidden": "true" },
-                list.slice(0, 3).map((it) =>
-                  el("span", {
-                    class: "cd" + (it.done ? " done" : isOverdue(it, s.T, s.NOW) ? " ov" : ""),
-                    style: ctx.tagVarsStyle(it.tag),
-                  }),
-                ),
-                list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null,
-              )
-            : null,
-        ),
-      );
-    }
+    renderMonthCells(ctx, s, r, $("grid"), s.view, true);
   }
 
   const tags = ctx.dedupeTagsByKey(allTags(s.data));
@@ -511,6 +522,206 @@ export function createMonthPicker(ctx: UiContext) {
   return { isMonthPickerOpen, renderMonthPicker, closeMonthPicker };
 }
 
+function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boolean {
+  // Only the real grid participates in layout. Keep the existing stage free
+  // for touch swipes, range edge hit testing, and the fixed weekday headings.
+  const grid = $("grid");
+  const track = el("div", { class: "month-track" });
+  const viewport = el("div", { class: "month-viewport" }, track);
+  grid.before(viewport);
+  track.append(grid);
+
+  const burst = new MonthWheelBurst();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let timer: number | undefined;
+  let animation: Animation | null = null;
+  let committing = false;
+  let prepareTimer: number | undefined;
+  let frame: number | undefined;
+  let paintedOffset = 0;
+  let origin = 0; // Only the display is rebased; burst.travel always starts fresh.
+  let width = 0;
+  let pages = new Map<number, HTMLElement>();
+  let bridgeSide = 0;
+
+  function displayedX(): number {
+    return animation ? new DOMMatrixReadOnly(getComputedStyle(track).transform).m41 : paintedOffset;
+  }
+  function resetMotion(): void {
+    window.clearTimeout(timer);
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame);
+      frame = undefined;
+    }
+    if (animation) {
+      animation.onfinish = null;
+      animation.cancel();
+      animation = null;
+    }
+    origin = paintedOffset = 0;
+    track.style.transform = "";
+  }
+  function pruneDistantPages(): void {
+    for (const [side, page] of pages) if (Math.abs(side) > 1) {
+      page.remove();
+      pages.delete(side);
+    }
+  }
+  function clear(): boolean {
+    const shifted = displayedX() !== 0;
+    resetMotion();
+    pruneDistantPages();
+    burst.cancel();
+    return shifted;
+  }
+  function eligible(s: ControllerState): boolean {
+    return s.calView === "month" && !s.rangeMode && !s.preview && !isMobile() && !pointerActive()
+      && !document.hidden && !ctx.actions.isMonthPickerOpen() && !document.querySelector("dialog[open]");
+  }
+  function pageShell(): HTMLElement {
+    return el("div", { class: "month-preview", inert: true, "aria-hidden": "true" }, el("div", { class: "grid" }));
+  }
+  function ensurePage(s: ControllerState, side: number): void {
+    if (side && !pages.has(side)) {
+      const date = new Date(s.view.y, s.view.m + side, 1);
+      // The wrapper fills a shorter month with surface; the inner grid keeps natural row height.
+      const page = pageShell();
+      const inner = page.firstElementChild as HTMLElement;
+      page.style.left = `${side * 100}%`;
+      renderMonthCells(ctx, s, ctx.ctrl.range(), inner, { y: date.getFullYear(), m: date.getMonth() }, false);
+      pages.set(side, page);
+      track.append(page);
+    }
+  }
+  // Invalidation cancels queued builds as well as removing the old pair. A
+  // render may also run synchronously inside our own committed month step.
+  function refresh(): void {
+    if (!committing) {
+      clear();
+      for (const page of pages.values()) page.remove();
+      pages.clear();
+      bridgeSide = 0;
+    }
+    window.clearTimeout(prepareTimer);
+    prepareTimer = window.setTimeout(() => {
+      const s = ctx.ctrl.getState();
+      if (isMobile() || reduced.matches || s.calView !== "month" || s.rangeMode || s.preview) return;
+      if (bridgeSide) {
+        pages.get(bridgeSide)?.remove();
+        pages.delete(bridgeSide);
+        bridgeSide = 0;
+      }
+      ensurePage(s, -1);
+      ensurePage(s, 1);
+      if (burst.tracking) queuePaint();
+    }, 0);
+  }
+  function queuePaint(): void {
+    if (frame !== undefined || reduced.matches || !pages.size) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      let offset = burst.offsetFrom(origin);
+      if (offset && !pages.has(-Math.sign(offset))) offset = 0;
+      if (offset !== paintedOffset) {
+        track.style.transform = `translateX(${offset}px)`;
+        paintedOffset = offset;
+      }
+    });
+  }
+  function settleAt(x: number): void {
+    resetMotion();
+    if (reduced.matches || Math.abs(x) < 1) { pruneDistantPages(); return; }
+    animation = track.animate([
+      { transform: `translateX(${x}px)` }, { transform: "translateX(0px)" },
+    ], { duration: 70 + 45 * Math.min(1, Math.abs(x) / width), easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" });
+    const settling = animation;
+    animation.onfinish = () => {
+      if (animation !== settling) return;
+      resetMotion();
+      pruneDistantPages();
+    };
+  }
+  function commit(step: number): void {
+    const x = displayedX() + step * width;
+    resetMotion();
+    if (!reduced.matches) {
+      // The new real grid replaces the arriving preview. Reuse its wrapper
+      // for the outgoing cells, on the opposite side of the new origin.
+      const oldPages = pages;
+      pages = new Map();
+      const outgoing = oldPages.get(step) ?? pageShell();
+      oldPages.delete(step);
+      outgoing.firstElementChild!.replaceChildren(...Array.from(grid.children));
+      outgoing.style.left = `${-step * 100}%`;
+      if (!outgoing.parentNode) track.append(outgoing);
+      pages.set(-step, outgoing);
+      bridgeSide = -step;
+      // Two fast commits can leave part of an older page still on screen.
+      for (const [side, page] of oldPages) {
+        const rebased = side - step;
+        if (rebased * x < 0 && Math.abs(rebased) <= Math.ceil(Math.abs(x) / width)) {
+          page.style.left = `${rebased * 100}%`;
+          pages.set(rebased, page);
+        } else page.remove();
+      }
+    }
+    committing = true;
+    try { ctx.actions.stepMonth(step); } finally { committing = false; }
+    settleAt(x);
+  }
+  function settlePartial(): void {
+    if (!eligible(ctx.ctrl.getState())) { clear(); return; }
+    burst.settle();
+    settleAt(paintedOffset);
+  }
+
+  viewport.addEventListener("wheel", (event) => {
+    const s = ctx.ctrl.getState();
+    const now = event.timeStamp;
+    if (event.ctrlKey || event.buttons || event.defaultPrevented || !eligible(s)) {
+      clear();
+      burst.passThrough(now);
+      return;
+    }
+    const mode = event.deltaMode; // Read units first (legacy wheel compatibility).
+    if (!burst.tracking && !animation) width = viewport.clientWidth;
+    const dx = wheelPixels(event.deltaX, mode, width);
+    const dy = wheelPixels(event.deltaY, mode, mode === 2 ? viewport.clientHeight : 1);
+    if (!dx && !dy) return;
+    if (!burst.sample(dx, dy, now, width, event.cancelable)) return;
+    if (event.cancelable) event.preventDefault();
+    if (!burst.tracking) return; // Claimed horizontal tail, not another page.
+    if (animation) {
+      const visible = displayedX();
+      resetMotion();
+      origin = paintedOffset = visible;
+      track.style.transform = `translateX(${visible}px)`;
+    }
+    const step = burst.consumeStep();
+    if (step) { commit(step); return; }
+    queuePaint();
+    window.clearTimeout(timer);
+    timer = window.setTimeout(settlePartial, MONTH_WHEEL_SETTLE_MS);
+  }, { passive: false });
+
+  invalidateMonthWheel.set(ctx, refresh);
+  refresh(); // The initial grid may already have been rendered before binding.
+  mqCompact.addEventListener("change", refresh);
+  reduced.addEventListener("change", refresh);
+  window.addEventListener("resize", clear);
+  document.addEventListener("focusin", () => {
+    if ((burst.tracking || animation) && !eligible(ctx.ctrl.getState())) clear();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (burst.tracking || animation)) {
+      clear();
+      // Cancel paging before the normal Escape shortcut clears a committed range.
+      event.stopPropagation();
+    }
+  }, true);
+  return clear;
+}
+
 export function bindCalGridNav(ctx: UiContext): () => void {
   const stepMap: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
   const center = $("calCenter");
@@ -542,6 +753,7 @@ export function bindCalGridNav(ctx: UiContext): () => void {
   });
   type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; target: string | null; frame?: number; dragging: boolean; touchRange: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
   let g: Gesture | null = null;
+  const cancelWheel = bindMonthWheel(ctx, () => g !== null);
   let suppressClick = false;
   let slideTimer: number | undefined;
   const clearSlide = () => {
@@ -570,6 +782,7 @@ export function bindCalGridNav(ctx: UiContext): () => void {
     center.classList.remove("is-dragging");
   };
   const cancel = () => {
+    cancelWheel();
     if (g) suppressClick = true;
     cleanup();
     clearSlide();
@@ -666,8 +879,24 @@ export function bindCalGridNav(ctx: UiContext): () => void {
   const onCancel = (e: PointerEvent) => { if (g?.id === e.pointerId) cancel(); };
   // An edge flip can detach the original click target. Swallow the follow-up click
   // even if it lands on an ancestor; a fresh physical press is always independent.
-  document.addEventListener("pointerdown", () => { suppressClick = false; }, true);
+  // Resetting a visible wheel preview moves cells after the browser chose this
+  // press target. If that target is no longer under the pointer, drop the stale
+  // press and its click instead of opening, anchoring, or quick-adding the wrong day.
+  let stalePress = false;
+  document.addEventListener("pointerdown", (e) => {
+    stalePress = false;
+    const shifted = cancelWheel();
+    suppressClick = false;
+    if (shifted && e.target instanceof Element) {
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      // An inert preview can target the viewport, an ancestor of the *new*
+      // hit. Containment alone would treat that press as empty calendar space.
+      stalePress = !hit || !e.target.contains(hit) || e.target.closest("[data-k]") !== hit.closest("[data-k]");
+      suppressClick = stalePress;
+    }
+  }, true);
   stage.addEventListener("pointerdown", (e) => {
+    if (stalePress) { stalePress = false; return; }
     if (g || !e.isPrimary || e.button !== 0 || document.querySelector("dialog[open]") || ctx.actions.isMonthPickerOpen()) return;
     clearSlide();
     stage.style.transform = "";
