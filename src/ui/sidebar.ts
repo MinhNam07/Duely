@@ -10,6 +10,8 @@ import {
   longFmt,
   MAX_BATCH_DAYS,
   overlapsRange,
+  parseQuickAdd,
+  RECURRENCE_LABELS,
   sortAgenda,
   sortDay,
   tagKey,
@@ -18,8 +20,40 @@ import {
 import type { AgendaFilter, Priority } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
-import { renderDenseRow, tagChips } from "./task-row";
+import { checklistEditor, recurrenceSelect, renderDenseRow, tagChips } from "./task-row";
 import type { UiContext } from "./ui-context";
+
+export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate: () => string): () => void {
+  const hints = el("div", { class: "qa-hint-chips", role: "group", "aria-label": "Gợi ý nhập thông minh" });
+  input.insertAdjacentElement("afterend", hints);
+  const render = () => {
+    const parsed = parseQuickAdd(input.value, baseDate(), ctx.ctrl.getTags());
+    const entries: Array<[string | undefined, string | undefined, string]> = [
+      [parsed.matched.dateText, parsed.date && fmtDM(parsed.date), "Ngày"],
+      [parsed.matched.timeText, parsed.time, "Giờ"],
+      [parsed.matched.tagText, parsed.tag, "Nhãn"],
+      [parsed.matched.urgentText, parsed.urgent ? "Gấp" : undefined, "Mức"],
+      [parsed.matched.recurrenceText, parsed.recurrence && RECURRENCE_LABELS[parsed.recurrence], "🔄 Lặp"],
+    ];
+    hints.replaceChildren(...entries.flatMap(([token, value, label]) => token && value ? [el("button", {
+      type: "button", class: "qa-chip", text: `${label}: ${value} ×`,
+      "aria-label": `Bỏ ${label.toLocaleLowerCase("vi")} ${value}`,
+      onclick: () => {
+        const index = input.value.indexOf(token);
+        if (index < 0) return;
+        input.value = (input.value.slice(0, index) + input.value.slice(index + token.length)).replace(/\s+/g, " ").trim();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+      },
+    })] : []));
+    hints.hidden = !hints.childElementCount;
+  };
+  input.addEventListener("input", render);
+  render();
+  return render;
+}
+ 
+ 
 
 export function renderLeftRail(ctx: UiContext): void {
   const s = ctx.ctrl.getState();
@@ -196,6 +230,8 @@ export function renderInspector(ctx: UiContext): void {
       !addDraft.startDate &&
       !addDraft.time &&
       !addDraft.tag.trim() &&
+      !addDraft.recurrence &&
+      !addDraft.subtasks.length &&
       addDraft.priority !== "urgent";
 
     form = el(
@@ -241,7 +277,9 @@ export function renderInspector(ctx: UiContext): void {
             inspTimeBox.input.focus();
             return;
           }
-          if (addDraft.startDate && addDraft.startDate > s.sel) {
+          const parsed = parseQuickAdd(addDraft.title, s.T, ctx.ctrl.getTags());
+          const date = parsed.date || s.sel;
+          if (addDraft.startDate && addDraft.startDate > date) {
             inspErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
             inspErr.hidden = false;
             ctx.ctrl.say(inspErr.textContent, true);
@@ -249,13 +287,15 @@ export function renderInspector(ctx: UiContext): void {
           }
           const ok = ctx.ctrl.addItem(
             {
-              title: addDraft.title,
+              title: parsed.cleanTitle,
               startDate: addDraft.startDate || null,
-              time: pt.value || null,
-              priority: addDraft.priority,
-              tag: addDraft.tag,
+              time: pt.value || parsed.time || null,
+              priority: addDraft.priority === "urgent" || parsed.urgent ? "urgent" : "normal",
+              tag: addDraft.tag || parsed.tag || "",
+              recurrence: addDraft.recurrence || parsed.recurrence || null,
+              subtasks: addDraft.subtasks,
             },
-            s.sel,
+            date,
             "day",
           );
           if (ok) {
@@ -343,8 +383,10 @@ export function renderInspector(ctx: UiContext): void {
           },
         }),
       ),
+      el("div", { class: "cf-fld" }, el("label", { for: "inspRecurrence", text: "Lặp lại" }), recurrenceSelect(addDraft.recurrence, value => { addDraft.recurrence = value; }, "inspRecurrence")),
       el("div", { class: "cf-fld" }, el("label", { for: "inspAddTag", text: "Nhãn" }), tagInp),
       el("div", { class: "full" }, tagChips(ctx, addDraft, tagInp)),
+      checklistEditor(addDraft.subtasks),
       inspErr,
       el(
         "div",
@@ -352,6 +394,8 @@ export function renderInspector(ctx: UiContext): void {
         el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm deadline"),
       ),
     );
+    const titleInput = form.querySelector<HTMLInputElement>("#inspAddTitle");
+    if (titleInput) quickAddHints(titleInput, ctx, () => ctx.ctrl.getState().T);
   }
 
   mod.replaceChildren(

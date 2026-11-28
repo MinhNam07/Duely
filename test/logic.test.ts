@@ -19,6 +19,69 @@ const item = (o: Partial<DeadlineItem> = {}): DeadlineItem => ({
 });
 
 describe("shared/logic", () => {
+  describe("recurrence", () => {
+    it.each([
+      ["2026-12-31", "daily", "2027-01-01"],
+      ["2026-12-28", "weekly", "2027-01-04"],
+      ["2026-01-31", "monthly", "2026-02-28"],
+      ["2028-01-31", "monthly", "2028-02-29"],
+      ["2026-12-31", "monthly", "2027-01-31"],
+      ["2026-11-27", "weekdays", "2026-11-30"],
+      ["2026-11-28", "weekdays", "2026-11-30"],
+      ["2026-11-29", "weekdays", "2026-11-30"],
+      ["2026-11-30", "weekdays", "2026-12-01"],
+    ] as const)("%s %s → %s", (date, rule, expected) => expect(DL.computeNextOccurrence(date, rule)).toBe(expected));
+    it("tạo bản mới độc lập, dịch cả khoảng ngày và đặt lại checklist", () => {
+      const original = item({ date: "2026-01-31", startDate: "2026-01-29", recurrence: "monthly", done: true, doneAt: NOW, time: "09:00", priority: "urgent", tag: "Họp", subtasks: [{ id: "s", text: "Bước", done: true }] });
+      const next = DL.createNextRecurrenceItem(original)!;
+      expect(next).toMatchObject({ title: original.title, date: "2026-02-28", startDate: "2026-02-26", recurrence: "monthly", time: "09:00", priority: "urgent", tag: "Họp", done: false, doneAt: null, subtasks: [{ id: "s", text: "Bước", done: false }] });
+      expect(next.id).not.toBe(original.id);
+      expect(original.subtasks![0].done).toBe(true);
+      expect(DL.createNextRecurrenceItem(item())).toBeNull();
+    });
+    it("chỉ giữ chu kỳ hợp lệ khi làm sạch", () => {
+      for (const recurrence of ["daily", "weekly", "monthly", "weekdays"]) expect(DL.cleanItem({ ...item(), recurrence })?.recurrence).toBe(recurrence);
+      expect(DL.cleanItem({ ...item(), recurrence: "yearly" })?.recurrence).toBeNull();
+    });
+    it("giữ chu kỳ khi chia sẻ", () => {
+      expect(DL.fromCompact(DL.toCompact([item({ recurrence: "weekly" })])).items[0].recurrence).toBe("weekly");
+    });
+    it.each([
+      ["lặp hàng ngày", "daily"], ["mỗi ngày", "daily"], ["lặp hàng tuần", "weekly"], ["mỗi tuần", "weekly"],
+      ["lặp hàng tháng", "monthly"], ["mỗi tháng", "monthly"], ["lặp ngày làm việc", "weekdays"], ["ngày làm việc", "weekdays"],
+    ])("nhận diện %s", (token, recurrence) => {
+      expect(DL.parseQuickAdd(`Nộp ${token} ngày mai`, "2026-11-28", [])).toMatchObject({ cleanTitle: "Nộp", recurrence, date: "2026-11-29", matched: { recurrenceText: token, dateText: "ngày mai" } });
+    });
+  });
+  describe("parseQuickAdd", () => {
+    const tags = [{ name: "Học tập", color: "#123456" }];
+    const parse = (text: string, base = "2026-11-28") => DL.parseQuickAdd(text, base, tags);
+    it.each([
+      ["hôm nay", "2026-11-28"], ["nay", "2026-11-28"], ["ngày mai", "2026-11-29"],
+      ["mai", "2026-11-29"], ["ngày kia", "2026-11-30"], ["mốt", "2026-11-30"],
+      ["thứ 2", "2026-11-30"], ["t3", "2026-12-01"], ["thứ 4", "2026-12-02"],
+      ["t5", "2026-12-03"], ["thứ 6", "2026-12-04"], ["t7", "2026-11-28"],
+      ["chủ nhật", "2026-11-29"], ["cn", "2026-11-29"], ["01/12", "2026-12-01"],
+      ["01/01", "2027-01-01"], ["29/02/2028", "2028-02-29"],
+    ])("ngày %s", (token, date) => expect(parse(`Nộp ${token}`).date).toBe(date));
+    it.each([
+      ["17h", "17:00"], ["17h30", "17:30"], ["17:30", "17:30"], ["9h sáng", "09:00"],
+      ["9am", "09:00"], ["9pm", "21:00"], ["21:00", "21:00"], ["23h59", "23:59"],
+      ["12am", "00:00"], ["12pm", "12:00"],
+    ])("giờ %s", (token, time) => expect(parse(`Nộp ${token}`).time).toBe(time));
+    it("tách các token và khớp nhãn không dấu", () => {
+      expect(parse("Nộp bài ngày mai 17h30 #hoc-tap !gap")).toEqual({
+        cleanTitle: "Nộp bài", date: "2026-11-29", time: "17:30", tag: "Học tập", urgent: true,
+        matched: { dateText: "ngày mai", timeText: "17h30", tagText: "#hoc-tap", urgentText: "!gap" },
+      });
+      expect(parse("Nộp! #HỌC-TẬP")).toMatchObject({ cleanTitle: "Nộp", urgent: true, tag: "Học tập" });
+      expect(parse("Nộp !urgent").urgent).toBe(true);
+    });
+    it("giữ nguyên token không hợp lệ hoặc không khớp", () => {
+      expect(parse("Việc 31/02 25h #khac")).toEqual({ cleanTitle: "Việc 31/02 25h #khac", matched: {} });
+      expect(parse("Ngày mai", "không hợp lệ").date).toBeUndefined();
+    });
+  });
   it("ngày: validKey, diff, addDays, fmt", () => {
     expect(DL.validKey("2026-02-28")).toBe(true);
     expect(DL.validKey("2026-02-30")).toBe(false);
@@ -56,6 +119,25 @@ describe("shared/logic", () => {
     expect(c?.tag).toBe("Công việc");
     expect(c?.doneAt).toBe(NOW);
     expect(DL.cleanItem({ title: "x".repeat(900), date: "2026-11-27" })?.title.length).toBe(DL.TITLE_MAX);
+  });
+
+  it("cleanItem và subtaskProgress làm sạch checklist, tương thích dữ liệu cũ", () => {
+    expect(DL.subtaskProgress(item())).toBeNull();
+    const cleaned = DL.cleanItem({ ...item(), subtasks: [
+      { id: "one", text: "  Bước một  ", done: true },
+      { id: "two", text: "x".repeat(150), done: "yes" },
+      { id: "bad", text: "   ", done: true },
+    ] })!;
+    expect(cleaned.subtasks).toEqual([
+      { id: "one", text: "Bước một", done: true },
+      { id: "two", text: "x".repeat(120), done: false },
+    ]);
+    expect(DL.subtaskProgress(cleaned)).toEqual({ total: 2, done: 1, pct: 50 });
+    const many = DL.cleanItem({ ...item(), subtasks: Array.from({ length: 25 }, (_, i) => ({ id: String(i), text: "x", done: false })) })!;
+    expect(many.subtasks).toHaveLength(20);
+    expect(DL.cleanItem(item())?.subtasks).toBeUndefined();
+    const shared = DL.fromCompact(DL.toCompact([cleaned]), NOW).items[0];
+    expect(shared.subtasks).toEqual(cleaned.subtasks);
   });
 
   it("cleanV2: id trùng được cấp lại, giới hạn MAX_ITEMS", () => {

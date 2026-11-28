@@ -11,6 +11,7 @@ import type {
   MergeItemsResult,
   ParseImportResult,
   ReplanOption,
+  RecurrenceRule,
   SpanInfo,
   TagItem,
   TagSyncEntry,
@@ -66,6 +67,41 @@ export const addDays = (k: string, n: number): string => {
   const d = parse(k);
   d.setDate(d.getDate() + n);
   return key(d);
+};
+
+export function computeNextOccurrence(date: string, rule: RecurrenceRule): string {
+  if (rule === "daily") return addDays(date, 1);
+  if (rule === "weekly") return addDays(date, 7);
+  if (rule === "weekdays") {
+    const day = parse(date).getDay();
+    return addDays(date, day === 5 ? 3 : day === 6 ? 2 : 1);
+  }
+  const d = parse(date);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + 1);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, lastDay));
+  return key(d);
+}
+
+export function createNextRecurrenceItem(item: DeadlineItem): DeadlineItem | null {
+  if (!item.recurrence) return null;
+  const date = computeNextOccurrence(item.date, item.recurrence);
+  return {
+    ...item,
+    id: genId(),
+    date,
+    startDate: item.startDate ? addDays(item.startDate, diff(item.date, date)) : null,
+    done: false,
+    doneAt: null,
+    updatedAt: Date.now(),
+    ...(item.subtasks ? { subtasks: item.subtasks.map(sub => ({ ...sub, done: false })) } : {}),
+  };
+}
+
+export const RECURRENCE_LABELS: Record<RecurrenceRule, string> = {
+  daily: "Hàng ngày", weekly: "Hàng tuần", monthly: "Hàng tháng", weekdays: "Ngày làm việc (T2-T6)",
 };
 
 export const fmt = (k: string): string => {
@@ -163,6 +199,88 @@ export function tagKey(s: unknown): string {
   return slug || "raw:" + norm.toLowerCase();
 }
 
+export interface QuickAddParsed {
+  cleanTitle: string;
+  date?: string;
+  time?: string;
+  tag?: string;
+  urgent?: boolean;
+  recurrence?: RecurrenceRule;
+  matched: { dateText?: string; timeText?: string; tagText?: string; urgentText?: string; recurrenceText?: string };
+}
+
+export function parseQuickAdd(rawTitle: string, baseDate: string, existingTags: TagItem[]): QuickAddParsed {
+  const result: QuickAddParsed = { cleanTitle: rawTitle, matched: {} };
+  const ranges: Array<[number, number]> = [];
+  const accept = (match: RegExpExecArray, field: keyof QuickAddParsed["matched"]) => {
+    const start = match.index + match[1].length;
+    const end = start + match[2].length;
+    if (ranges.some(([a, b]) => start < b && end > a)) return false;
+    ranges.push([start, end]);
+    result.matched[field] = match[2];
+    return true;
+  };
+  const recurrenceRe = /(^|[^\p{L}\p{N}])((?:lặp\s+hàng\s+ngày|mỗi\s+ngày|lặp\s+hàng\s+tuần|mỗi\s+tuần|lặp\s+hàng\s+tháng|mỗi\s+tháng|(?:lặp\s+)?ngày\s+làm\s+việc))(?![\p{L}\p{N}])/giu;
+  for (const m of rawTitle.matchAll(recurrenceRe)) {
+    if (!accept(m, "recurrenceText")) continue;
+    const text = m[2].toLocaleLowerCase("vi");
+    result.recurrence = /làm\s+việc/u.test(text) ? "weekdays" : /tuần/u.test(text) ? "weekly" : /tháng/u.test(text) ? "monthly" : "daily";
+    break;
+  }
+  if (validKey(baseDate)) {
+    const dateRe = /(^|[^\p{L}\p{N}])((?:ngày\s+kia|ngày\s+mai|hôm\s+nay|thứ\s*[2-7]|chủ\s+nhật|t[2-7]|cn|nay|mai|mốt|\d{1,2}\/\d{1,2}(?:\/\d{4})?))(?![\p{L}\p{N}/])/giu;
+    for (const m of rawTitle.matchAll(dateRe)) {
+      const text = m[2].toLocaleLowerCase("vi").replace(/\s+/g, " ");
+      let date: string | undefined;
+      if (text === "hôm nay" || text === "nay") date = baseDate;
+      else if (text === "ngày mai" || text === "mai") date = addDays(baseDate, 1);
+      else if (text === "ngày kia" || text === "mốt") date = addDays(baseDate, 2);
+      else if (/^(?:thứ\s*[2-7]|t[2-7]|chủ nhật|cn)$/.test(text)) {
+        const target = text === "cn" || text === "chủ nhật" ? 0 : Number(text.slice(-1)) - 1;
+        date = addDays(baseDate, (target - parse(baseDate).getDay() + 7) % 7);
+      } else {
+        const parts = text.split("/").map(Number);
+        let year = parts[2] ?? Number(baseDate.slice(0, 4));
+        let candidate = `${year}-${pad(parts[1])}-${pad(parts[0])}`;
+        if (validKey(candidate) && parts.length === 2 && candidate < baseDate) {
+          year++;
+          candidate = `${year}-${pad(parts[1])}-${pad(parts[0])}`;
+        }
+        if (validKey(candidate)) date = candidate;
+      }
+      if (date && accept(m, "dateText")) { result.date = date; break; }
+    }
+  }
+  const timeRe = /(^|[^\p{L}\p{N}])((?:\d{1,2}:\d{2}|\d{1,2}h(?:\d{1,2})?(?:\s*(?:sáng|chiều|tối))?|\d{1,2}\s*(?:am|pm)))(?![\p{L}\p{N}:])/giu;
+  for (const m of rawTitle.matchAll(timeRe)) {
+    const parts = /^(\d{1,2})(?::(\d{2})|h(\d{1,2})?)?\s*(sáng|chiều|tối|am|pm)?$/iu.exec(m[2]);
+    if (!parts) continue;
+    let hour = Number(parts[1]);
+    const minute = Number(parts[2] ?? parts[3] ?? 0);
+    const period = parts[4]?.toLocaleLowerCase("vi");
+    if (period) {
+      if (hour < 1 || hour > 12) continue;
+      if (period === "pm" || period === "chiều" || period === "tối") hour = hour % 12 + 12;
+      else hour %= 12;
+    }
+    if (hour > 23 || minute > 59) continue;
+    if (accept(m, "timeText")) { result.time = `${pad(hour)}:${pad(minute)}`; break; }
+  }
+  const tagRe = /(^|[^\p{L}\p{N}_#])(#[\p{L}\p{N}_-]+)(?![\p{L}\p{N}_-])/gu;
+  for (const m of rawTitle.matchAll(tagRe)) {
+    const tag = existingTags.find(t => tagKey(t.name) === tagKey(m[2].slice(1)));
+    if (tag && accept(m, "tagText")) { result.tag = tag.name; break; }
+  }
+  const urgentRe = /(^|[^\p{L}\p{N}_])(!(?:gap|urgent))(?![\p{L}\p{N}_])|(^|[\p{L}\p{N}])(!)(?![\p{L}\p{N}_!])/giu;
+  for (const found of rawTitle.matchAll(urgentRe)) {
+    const m = [found[0], found[1] ?? found[3], found[2] ?? found[4]] as unknown as RegExpExecArray;
+    m.index = found.index;
+    if (accept(m, "urgentText")) { result.urgent = true; break; }
+  }
+  result.cleanTitle = ranges.sort((a, b) => b[0] - a[0]).reduce((text, [a, b]) => text.slice(0, a) + text.slice(b), rawTitle).replace(/\s+/g, " ").trim();
+  return result;
+}
+
 export function normalizeHex(c: unknown): string | null {
   if (typeof c !== "string") return null;
   const m = c.trim().match(/^#?([0-9a-fA-F]{6})$/);
@@ -179,6 +297,21 @@ export function cleanItem(raw: unknown, now = Date.now()): DeadlineItem | null {
   const done = r.done === true;
   const updatedAt = epoch(r.updatedAt) ?? now;
   const startDate = validKey(r.startDate) && r.startDate < r.date ? r.startDate : null;
+  const subtasks: NonNullable<DeadlineItem["subtasks"]> = [];
+  const ids = new Set<string>();
+  if (Array.isArray(r.subtasks)) {
+    for (const value of r.subtasks) {
+      if (!value || typeof value !== "object") continue;
+      const sub = value as Record<string, unknown>;
+      const text = typeof sub.text === "string" ? sub.text.trim().slice(0, 120).trim() : "";
+      if (!text) continue;
+      let id = validId(sub.id) ? sub.id : genId();
+      while (ids.has(id)) id = genId();
+      ids.add(id);
+      subtasks.push({ id, text, done: sub.done === true });
+      if (subtasks.length === 20) break;
+    }
+  }
   return {
     id: validId(r.id) ? r.id : genId(),
     title,
@@ -189,8 +322,17 @@ export function cleanItem(raw: unknown, now = Date.now()): DeadlineItem | null {
     tag: typeof r.tag === "string" ? normalizeTagName(r.tag) : "",
     done,
     doneAt: done ? (epoch(r.doneAt) ?? updatedAt) : null,
+    recurrence: r.recurrence === "daily" || r.recurrence === "weekly" || r.recurrence === "monthly" || r.recurrence === "weekdays" ? r.recurrence : null,
+    ...(subtasks.length ? { subtasks } : {}),
     updatedAt,
   };
+}
+
+export function subtaskProgress(it: DeadlineItem): { total: number; done: number; pct: number } | null {
+  const total = it.subtasks?.length || 0;
+  if (!total) return null;
+  const done = it.subtasks!.filter((sub) => sub.done).length;
+  return { total, done, pct: Math.round(done * 100 / total) };
 }
 
 // ---------- khoảng ngày của deadline ----------
@@ -735,7 +877,7 @@ export function toICS(items: DeadlineItem[], now = Date.now()): { text: string; 
 export const toCompact = (items: DeadlineItem[]): CompactPayload => ({
   v: 2,
   d: items.map(it => {
-    const row: (string | number)[] = [
+    const row: (string | number | NonNullable<DeadlineItem["subtasks"]>)[] = [
       it.date,
       it.title,
       it.time || "",
@@ -743,7 +885,9 @@ export const toCompact = (items: DeadlineItem[]): CompactPayload => ({
       it.tag,
       it.done ? 1 : 0,
     ];
-    if (it.startDate) row.push(it.startDate);
+    if (it.startDate || it.subtasks?.length || it.recurrence) row.push(it.startDate || "");
+    if (it.subtasks?.length || it.recurrence) row.push(it.subtasks || []);
+    if (it.recurrence) row.push(it.recurrence);
     return row;
   }),
 });
@@ -764,6 +908,8 @@ export function fromCompact(payload: unknown, now = Date.now()): CleanV2Result {
       doneAt: null,
       updatedAt: now,
       startDate: r[6] || null,
+      subtasks: r[7],
+      recurrence: r[8],
     })),
     now,
   );

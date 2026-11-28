@@ -1,5 +1,5 @@
 import { normalizeTagName, tagKey } from "../../shared/logic";
-import type { Priority, TagItem } from "../../shared/types";
+import type { Priority, RecurrenceRule, Subtask, TagItem } from "../../shared/types";
 import { typeColor, typeVars, type ThemePref } from "../core/color";
 import type { SyncStatusInfo } from "../sync/client";
 import type { AppController } from "./state";
@@ -13,6 +13,8 @@ export interface AddDraft {
   time: string;
   priority: Priority;
   tag: string;
+  recurrence: RecurrenceRule | null;
+  subtasks: Subtask[];
 }
 
 export interface RangeDraft {
@@ -31,6 +33,8 @@ export interface EditDraft {
   time: string;
   priority: Priority;
   tag: string;
+  recurrence: RecurrenceRule | null;
+  subtasks: Subtask[];
 }
 
 export interface UiDrafts {
@@ -89,6 +93,8 @@ export function createDefaultDrafts(initialTheme: ThemePref): UiDrafts {
       time: "",
       priority: "normal",
       tag: "",
+      recurrence: null,
+      subtasks: [],
     },
     rangeDraft: {
       title: "",
@@ -143,7 +149,9 @@ export function createUiContext(
         startDate: "",
         date: "",
         time: "",
+        subtasks: [],
         priority: "normal" as Priority,
+        recurrence: null,
         tag: "",
       });
     },

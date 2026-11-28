@@ -1,4 +1,11 @@
 export type Priority = "normal" | "urgent";
+export type RecurrenceRule = "daily" | "weekly" | "monthly" | "weekdays";
+
+export interface Subtask {
+  id: string;
+  text: string;
+  done: boolean;
+}
 
 export interface DeadlineItem {
   id: string;
@@ -10,6 +17,8 @@ export interface DeadlineItem {
   tag: string;
   done: boolean;
   doneAt: number | null;
+  recurrence?: RecurrenceRule | null;
+  subtasks?: Subtask[];
   updatedAt: number;
 }
 
@@ -98,7 +107,7 @@ export interface MergeItemsResult {
 
 export interface CompactPayload {
   v: 2;
-  d: (string | number)[][];
+  d: (string | number | Subtask[])[][];
 }
 
 export interface SyncPayload {

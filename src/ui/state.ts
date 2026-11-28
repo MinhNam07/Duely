@@ -10,6 +10,7 @@ import {
   cleanSyncTags,
   cleanTombs,
   cleanV2,
+  createNextRecurrenceItem,
   decodePlan,
   diff,
   encodePlan,
@@ -40,7 +41,9 @@ import type {
   ExportJsonV2,
   LocalMeta,
   Priority,
+  RecurrenceRule,
   TagItem,
+  Subtask,
   TagSyncEntry,
   TombMap,
 } from "../../shared/types";
@@ -92,6 +95,8 @@ export interface ItemDraft {
   time?: string | null;
   priority?: Priority;
   tag?: string;
+  recurrence?: RecurrenceRule | null;
+  subtasks?: Subtask[];
 }
 
 export interface ControllerState {
@@ -631,18 +636,34 @@ export function createController(hooks: ControllerHooks) {
     return save();
   }
 
+  function toggleSubtask(id: string, subId: string, done: boolean): void {
+    if (readonly) return;
+    const it = items.find((item) => item.id === id);
+    if (!it?.subtasks?.some((sub) => sub.id === subId)) return;
+    lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTagEntries(), label: 'sửa checklist "' + it.title + '"', soft: true };
+    updateItem(id, { subtasks: it.subtasks.map((sub) => sub.id === subId ? { ...sub, done } : sub) });
+    renderAll();
+  }
+
   function toggleDone(id: string, done: boolean): void {
     if (readonly) return;
     const it = items.find(x => x.id === id);
     if (!it) return;
+    const next = done && !it.done ? createNextRecurrenceItem(it) : null;
+    if (next && items.length >= MAX_ITEMS) {
+      say("Tối đa " + MAX_ITEMS + " deadline. Hãy dọn việc đã xong trước khi tạo chu kỳ tiếp theo.", true);
+      renderAll();
+      return;
+    }
     lastUndo = {
       itemsSnapshot: snapshotItems(),
       tagsSnapshot: snapshotTagEntries(),
       label: (done ? 'đánh dấu xong "' : 'mở lại "') + it.title + '"',
       soft: true,
     };
+    if (next) items.push(next);
     if (updateItem(id, { done, doneAt: done ? Date.now() : null })) {
-      say(done ? "Đã xong: " + it.title + "." : "Đã mở lại: " + it.title + ".", false, true);
+      say(next ? "Đã xong và tạo chu kỳ tiếp theo: " + it.title + " (" + fmtDM(next.date) + ")" : done ? "Đã xong: " + it.title + "." : "Đã mở lại: " + it.title + ".", false, true);
     }
     renderAll();
   }
@@ -718,6 +739,8 @@ export function createController(hooks: ControllerHooks) {
       time: draft.time || null,
       priority: draft.priority === "urgent" ? "urgent" : "normal",
       tag: resolvedTag,
+      recurrence: draft.recurrence ?? null,
+      ...(draft.subtasks !== undefined ? { subtasks: draft.subtasks } : {}),
     });
     editingId = null;
     editingWhere = null;
@@ -1661,6 +1684,7 @@ export function createController(hooks: ControllerHooks) {
     addItem,
     addRangeItems,
     toggleDone,
+    toggleSubtask,
     deleteItem,
     startEdit,
     cancelEdit,

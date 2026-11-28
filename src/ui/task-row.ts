@@ -1,5 +1,8 @@
 import {
   badge,
+  genId,
+  subtaskProgress,
+  RECURRENCE_LABELS,
   fmtDM,
   isOverdue,
   shortDow,
@@ -7,13 +10,45 @@ import {
   tagKey,
   TITLE_MAX,
 } from "../../shared/logic";
-import type { DeadlineBadge, DeadlineItem, Priority } from "../../shared/types";
+import type { DeadlineBadge, DeadlineItem, Priority, RecurrenceRule, Subtask } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
 import { sentence } from "./state";
 import type { UiContext } from "./ui-context";
 
 const tagChipSyncMap = new WeakMap<HTMLInputElement, () => void>();
+const openChecklists = new Set<string>();
+
+export function recurrenceSelect(value: RecurrenceRule | null, onChange: (value: RecurrenceRule | null) => void, id?: string): HTMLSelectElement {
+  return el("select", { id, "aria-label": "Lặp lại", onchange: (e: Event) => onChange(((e.target as HTMLSelectElement).value || null) as RecurrenceRule | null) },
+    el("option", { value: "", text: "Không lặp", selected: !value }),
+    (Object.keys(RECURRENCE_LABELS) as RecurrenceRule[]).map(rule => el("option", { value: rule, text: RECURRENCE_LABELS[rule], selected: value === rule })));
+}
+
+export function checklistEditor(subtasks: Subtask[]): HTMLElement {
+  const list = el("div", { class: "checklist-list" });
+  const input = el("input", { type: "text", maxlength: "120", placeholder: "Thêm bước thực hiện", "aria-label": "Bước thực hiện mới" });
+  const add = () => {
+    const text = input.value.trim();
+    if (!text || subtasks.length >= 20) return;
+    subtasks.push({ id: genId(), text, done: false });
+    input.value = "";
+    render();
+    input.focus();
+  };
+  const render = () => {
+    list.replaceChildren(...subtasks.map((sub, index) => el("div", { class: "checklist-item" },
+      el("input", { type: "checkbox", checked: sub.done, "aria-label": "Hoàn thành: " + sub.text, onchange: (e: Event) => { sub.done = (e.target as HTMLInputElement).checked; } }),
+      el("span", { text: sub.text }),
+      el("button", { type: "button", class: "micro del", text: "Xóa", "aria-label": "Xóa: " + sub.text, onclick: () => { subtasks.splice(index, 1); render(); } }),
+    )));
+    input.disabled = subtasks.length >= 20;
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } });
+  render();
+  return el("div", { class: "checklist-editor full" }, el("label", { text: "Checklist (bước thực hiện)" }), list,
+    el("div", { class: "checklist-add" }, input, el("button", { type: "button", class: "micro", text: "Thêm", onclick: add })));
+}
 const tagChipBoundSet = new WeakSet<HTMLInputElement>();
 
 export interface TagChipDraft {
@@ -116,6 +151,8 @@ export function renderDenseRow(
         time: it.time || "",
         priority: it.priority,
         tag: it.tag,
+        recurrence: it.recurrence || null,
+        subtasks: (it.subtasks || []).map((sub) => ({ ...sub })),
       };
     }
     const editDraft = ctx.drafts.editDraft;
@@ -171,10 +208,12 @@ export function renderDenseRow(
               ctx.ctrl.saveEdit(it.id, {
                 title: editDraft.title,
                 startDate: editDraft.startDate || null,
+                subtasks: editDraft.subtasks,
                 date: editDraft.date,
                 time: pt.value || null,
                 priority: editDraft.priority,
                 tag: editDraft.tag,
+                recurrence: editDraft.recurrence,
               })
             ) {
               ctx.drafts.editDraft = null;
@@ -237,9 +276,11 @@ export function renderDenseRow(
             el("option", { value: "urgent", text: "Gấp", selected: editDraft.priority === "urgent" }),
           ),
         ),
+        el("div", { class: "cf-fld" }, el("label", { text: "Lặp lại" }), recurrenceSelect(editDraft.recurrence, value => { editDraft.recurrence = value; })),
         el("div", { class: "cf-fld" }, el("label", { text: "Nhãn" }), editTag),
         el("div", { class: "full" }, tagChips(ctx, editDraft, editTag)),
         editErr,
+        checklistEditor(editDraft.subtasks),
         el(
           "div",
           { class: "full", style: "display:flex;gap:6px;margin-top:2px;" },
@@ -287,6 +328,13 @@ export function renderDenseRow(
   const dateText = it.startDate
     ? fmtDM(it.startDate) + " → " + fmtDM(it.date)
     : shortDow(it.date) + " " + fmtDM(it.date);
+  const progress = subtaskProgress(it);
+  const checklist = progress ? el("div", { class: "checklist-mini", hidden: !openChecklists.has(it.id) },
+    (it.subtasks || []).map((sub) => el("label", { class: "checklist-item" },
+      el("input", { type: "checkbox", checked: sub.done, disabled: s.readonly, "aria-label": "Hoàn thành: " + sub.text,
+        onchange: (e: Event) => ctx.ctrl.toggleSubtask(it.id, sub.id, (e.target as HTMLInputElement).checked) }),
+      el("span", { text: sub.text }),
+    ))) : null;
 
   return el(
     "li",
@@ -314,7 +362,7 @@ export function renderDenseRow(
         it.priority === "urgent" && !it.done ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
         el("span", { class: "dttl", text: it.title }),
       ),
-      !showDate && !b && !it.tag && !it.startDate
+      !showDate && !b && !it.tag && !it.startDate && !progress && !it.recurrence
         ? null
         : el(
             "div",
@@ -340,7 +388,13 @@ export function renderDenseRow(
             hasSpanChip && sp ? el("span", { class: "d-span-chip role-" + sp.role, text: roleText }) : null,
             badgeNode(b),
             it.tag ? el("span", { class: "dtag", style: ctx.tagVarsStyle(it.tag), text: "#" + it.tag }) : null,
+            it.recurrence ? el("span", { class: "recurrence-pill", text: "🔄 " + RECURRENCE_LABELS[it.recurrence] }) : null,
+            progress && checklist ? el("button", { type: "button", class: "checklist-pill", text: `☑ ${progress.done}/${progress.total}`,
+              "aria-expanded": openChecklists.has(it.id) ? "true" : "false", "aria-label": `Checklist ${progress.done}/${progress.total}`,
+              onclick: (e: Event) => { const open = checklist.hidden; checklist.hidden = !open; if (open) openChecklists.add(it.id); else openChecklists.delete(it.id); (e.currentTarget as HTMLElement).setAttribute("aria-expanded", String(open)); } }) : null,
           ),
+      progress ? el("div", { class: "checklist-progress", "aria-hidden": "true" }, el("div", { style: `width:${progress.pct}%` })) : null,
+      checklist,
       !s.readonly
         ? el(
             "div",
