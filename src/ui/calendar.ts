@@ -29,6 +29,17 @@ function dayTitles(list: ReturnType<typeof sortDay>): string {
   return titles.length ? ": " + titles.join(", ") : "";
 }
 
+function handleDayClick(ctx: UiContext, k: string, e: MouseEvent): void {
+  const range = ctx.ctrl.range();
+  if (!e.shiftKey && range) {
+    if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
+    else if (!ctx.ctrl.getState().readonly) ctx.actions.openQuickAdd(false, range);
+    return;
+  }
+  if (ctx.ctrl.getState().rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
+  else openDayDetail(ctx, k);
+}
+
 export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, string] | null): void {
   const yg = $("yearGrid");
   yg.classList.toggle("is-range-mode", s.rangeMode);
@@ -79,10 +90,7 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
               (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
-            onclick: (e: MouseEvent) => {
-              if (s.rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
-              else openDayDetail(ctx, k);
-            },
+            onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
           },
           el("span", { class: "ynum", text: String(day) }),
           list.length
@@ -275,10 +283,7 @@ export function renderGrid(ctx: UiContext): void {
               (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
-            onclick: (e: MouseEvent) => {
-              if (s.rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
-              else openDayDetail(ctx, k);
-            },
+            onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
           },
           el(
             "span",
@@ -300,8 +305,14 @@ export function renderGrid(ctx: UiContext): void {
                       title: "Thêm vào " + fmtDM(k),
                       onclick: (e: Event) => {
                         e.stopPropagation();
-                        ctx.ctrl.select(k, false);
-                        ctx.actions.focusAdd();
+                        const range = ctx.ctrl.range();
+                        if (range) {
+                          if (k < range[0] || k > range[1]) ctx.ctrl.clearRange();
+                          else ctx.actions.openQuickAdd(false, range);
+                        } else {
+                          ctx.ctrl.select(k, false);
+                          ctx.actions.focusAdd();
+                        }
                       },
                     },
                     svgIcon("plus", 12),
@@ -530,7 +541,7 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
   if (center.dataset.gesturesBound) return;
   center.dataset.gesturesBound = "1";
   const stage = $("calStage");
-  type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; dragging: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
+  type Gesture = { id: number; x: number; y: number; lastX: number; lastY: number; t: number; anchor: string | null; dragging: boolean; touchRange: boolean; swipeAxis: "x" | null; timer?: number; edgeTimer?: number; edgeRepeat?: number; edge: "prev" | "next" | null };
   let g: Gesture | null = null;
   let suppressClick = false;
   let slideTimer: number | undefined;
@@ -586,6 +597,7 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     g.lastX = e.clientX; g.lastY = e.clientY;
     const dx = e.clientX - g.x, dy = e.clientY - g.y, dist = Math.hypot(dx, dy);
     if (g.timer && dist > 8) { window.clearTimeout(g.timer); g.timer = undefined; }
+    if (g.touchRange && !g.dragging && dist > 4) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; }
     if (e.pointerType === "touch" && !g.dragging && !ctx.ctrl.getState().rangeMode && g.swipeAxis !== "x" && Math.abs(dx) > 10 && Math.abs(dx) > 1.25 * Math.abs(dy)) g.swipeAxis = "x";
     if (g.swipeAxis === "x" || g.dragging) { if (e.cancelable) e.preventDefault(); if (g.swipeAxis === "x" && !g.dragging) stage.style.transform = `translateX(${dx}px)`; }
     if (g.dragging) updateEdge();
@@ -633,9 +645,8 @@ export function bindCalGridNav(ctx: UiContext, elGrid: HTMLElement, itemSel: str
     if (target.closest("button:not([data-k]), input, a, select, [data-no-drag], .cal-nav, .cal-head-meta, .cal-bar-foot")) return;
     const cell = target.closest<HTMLElement>("[data-k]");
     const s = ctx.ctrl.getState();
-    g = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, anchor: cell?.dataset.k || null, dragging: false, swipeAxis: null, edge: null, t: performance.now() };
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, anchor: cell?.dataset.k || null, dragging: false, touchRange: !!cell && e.pointerType === "touch" && s.rangeMode, swipeAxis: null, edge: null, t: performance.now() };
     if (cell && e.pointerType === "touch" && !s.rangeMode) g.timer = window.setTimeout(() => { if (!g || g.anchor === null) return; g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; const hint = $("calFoot").querySelector<HTMLElement>(".foot-mob > span"); if (hint) hint.textContent = "Đang chọn khoảng — kéo qua ngày khác hoặc ra mép để đổi tháng"; navigator.vibrate?.(12); ctx.ctrl.setRangePreview(g.anchor, g.anchor); }, 350);
-    if (cell && e.pointerType === "touch" && s.rangeMode) { g.dragging = true; center.classList.add("is-dragging"); $("appRoot").dataset.dragging = "1"; }
     window.addEventListener("pointermove", onMove, { passive: false }); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onCancel);
   });
   center.addEventListener("click", (e) => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; } }, true);

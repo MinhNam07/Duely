@@ -20,14 +20,6 @@ export interface AddDraft {
   error: { field: string; message: string } | null;
 }
 
-export interface RangeDraft {
-  title: string;
-  time: string;
-  priority: Priority;
-  tag: string;
-  mode: "span" | "daily";
-}
-
 export interface EditDraft {
   _id: string;
   title: string;
@@ -46,7 +38,6 @@ export interface UiDrafts {
   openActsId: string | null;
   inspAddOpen: boolean;
   addDraft: AddDraft;
-  rangeDraft: RangeDraft;
   editDraft: EditDraft | null;
   lastStatusMsg: string;
   themePref: ThemePref;
@@ -81,7 +72,6 @@ export interface UiContext {
   tagColorValue: (tagKeyStr: string) => string;
   dedupeTagsByKey: (rawList: string[]) => string[];
   resetAddDraft: () => void;
-  resetRangeDraft: () => void;
 }
 
 export function createDefaultDrafts(initialTheme: ThemePref): UiDrafts {
@@ -102,13 +92,6 @@ export function createDefaultDrafts(initialTheme: ThemePref): UiDrafts {
       stepsOpen: false,
       rangeMode: "span",
       error: null,
-    },
-    rangeDraft: {
-      title: "",
-      time: "",
-      priority: "normal",
-      tag: "",
-      mode: "span",
     },
     editDraft: null,
     lastStatusMsg: "",
@@ -163,15 +146,6 @@ export function createUiContext(
         priority: "normal" as Priority,
         recurrence: null,
         tag: "",
-      });
-    },
-    resetRangeDraft: () => {
-      Object.assign(drafts.rangeDraft, {
-        title: "",
-        time: "",
-        priority: "normal" as Priority,
-        tag: "",
-        mode: "span" as const,
       });
     },
   };

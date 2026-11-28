@@ -1435,8 +1435,6 @@ li.ditem .micro { height: 24px; }
 .range-readout strong { display: block; font-size: var(--fs-lg); color: var(--blue); }
 .range-readout span { font-size: var(--fs-sm); }
 
-.range-add-box { margin-bottom: 12px; }
-.range-mode-hint { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.4; }
 .share-row { display: flex; gap: 6px; margin-top: 10px; }
 .share-row input {
   flex: 1;

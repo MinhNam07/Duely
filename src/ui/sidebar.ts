@@ -6,7 +6,6 @@ import {
   fmtDM,
   isOverdue,
   longFmt,
-  MAX_BATCH_DAYS,
   overlapsRange,
   parseQuickAdd,
   RECURRENCE_LABELS,
@@ -18,7 +17,7 @@ import {
 import type { AgendaFilter, Priority } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
-import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect, renderDenseRow, tagChips } from "./task-row";
+import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect, renderDenseRow } from "./task-row";
 import type { UiContext } from "./ui-context";
 
 export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate: () => string): () => void {
@@ -413,146 +412,6 @@ export function renderRangeModule(ctx: UiContext): void {
     const d = n % 7;
     const sorted = sortAgenda(s.data.filter((it) => overlapsRange(it, r[0], r[1])));
 
-    let rangeForm: HTMLFormElement | null = null;
-    if (!s.readonly) {
-      const rangeDraft = ctx.drafts.rangeDraft;
-      const rcErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
-      const clearRcErr = () => {
-        rcErr.hidden = true;
-        rcErr.textContent = "";
-      };
-      const rcTag = el("input", {
-        type: "text",
-        id: "rcTag",
-        list: "tagList",
-        placeholder: "vd: công-việc",
-        value: rangeDraft.tag,
-        oninput: (e: Event) => {
-          rangeDraft.tag = (e.target as HTMLInputElement).value;
-        },
-      });
-      const rcTimeBox = buildTimeBox({
-        id: "rcTime",
-        value: rangeDraft.time,
-        onChange: (v) => {
-          rangeDraft.time = v;
-        },
-        onClearErr: clearRcErr,
-      });
-      const overBatch = spanDays > MAX_BATCH_DAYS;
-      if (overBatch && rangeDraft.mode === "daily") rangeDraft.mode = "span";
-
-      rangeForm = el(
-        "form",
-        {
-          id: "rangeCreateForm",
-          class: "compact-form range-add-box",
-          novalidate: true,
-          onsubmit: (e: Event) => {
-            e.preventDefault();
-            clearRcErr();
-            const pt = parseTypedTime(rangeDraft.time);
-            if (!pt.ok) {
-              setTimeInvalid(rcTimeBox.input, true);
-              rcErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
-              rcErr.hidden = false;
-              ctx.ctrl.say(rcErr.textContent, true);
-              rcTimeBox.input.focus();
-              return;
-            }
-            const ok = ctx.ctrl.addRangeItems(
-              {
-                title: rangeDraft.title,
-                time: pt.value || null,
-                priority: rangeDraft.priority,
-                tag: rangeDraft.tag,
-              },
-              r[0],
-              r[1],
-              rangeDraft.mode,
-            );
-            if (ok) {
-              ctx.resetRangeDraft();
-              ctx.actions.render();
-            } else if (ctx.drafts.lastStatusMsg) {
-              rcErr.textContent = ctx.drafts.lastStatusMsg;
-              rcErr.hidden = false;
-            }
-          },
-        },
-        el(
-          "div",
-          { class: "cf-fld full" },
-          el("label", { for: "rcTitle", text: "Đặt deadline cho khoảng " + fmtDM(r[0]) + " → " + fmtDM(r[1]) }),
-          el("input", {
-            type: "text",
-            id: "rcTitle",
-            placeholder: "Tên việc cho khoảng này...",
-            value: rangeDraft.title,
-            maxlength: String(TITLE_MAX),
-            oninput: (e: Event) => {
-              rangeDraft.title = (e.target as HTMLInputElement).value;
-              clearRcErr();
-            },
-          }),
-        ),
-        el(
-          "div",
-          { class: "cf-fld full" },
-          el("label", { for: "rcMode", text: "Kiểu tạo" }),
-          el(
-            "select",
-            {
-              id: "rcMode",
-              onchange: (e: Event) => {
-                const v = (e.target as HTMLSelectElement).value;
-                rangeDraft.mode = v === "daily" ? "daily" : "span";
-                clearRcErr();
-              },
-            },
-            el("option", {
-              value: "span",
-              text: "1 việc kéo dài (" + fmtDM(r[0]) + " → " + fmtDM(r[1]) + ")",
-              selected: rangeDraft.mode !== "daily",
-            }),
-            el("option", {
-              value: "daily",
-              text: overBatch ? "Mỗi ngày 1 việc (tối đa " + MAX_BATCH_DAYS + " ngày)" : "Mỗi ngày 1 việc (" + spanDays + " mục)",
-              disabled: overBatch,
-              selected: rangeDraft.mode === "daily",
-            }),
-          ),
-        ),
-        el("div", { class: "cf-fld" }, el("label", { for: "rcTime", text: "Giờ" }), rcTimeBox.box),
-        el(
-          "div",
-          { class: "cf-fld" },
-          el("label", { for: "rcPri", text: "Ưu tiên" }),
-          el(
-            "select",
-            {
-              id: "rcPri",
-              onchange: (e: Event) => {
-                const v = (e.target as HTMLSelectElement).value;
-                rangeDraft.priority = (v === "urgent" ? "urgent" : "normal") as Priority;
-              },
-            },
-            el("option", { value: "normal", text: "Thường", selected: rangeDraft.priority !== "urgent" }),
-            el("option", { value: "urgent", text: "Gấp", selected: rangeDraft.priority === "urgent" }),
-          ),
-        ),
-        el("div", { class: "cf-fld full" }, el("label", { for: "rcTag", text: "Nhãn" }), rcTag),
-        el("div", { class: "full" }, tagChips(ctx, rangeDraft, rcTag)),
-        rcErr,
-        el(
-          "div",
-          { class: "full" },
-          el("button", { type: "submit", class: "cbtn cbtn-pri", "aria-keyshortcuts": "Control+Enter Meta+Enter", style: "width:100%;" }, svgIcon("plus", 14), "Thêm vào khoảng"),
-        ),
-      );
-      bindCreateShortcut(rangeForm);
-    }
-
     rangeContent = el(
       "div",
       {},
@@ -564,7 +423,6 @@ export function renderRangeModule(ctx: UiContext): void {
         }),
         el("span", { text: spanDays + " ngày tính cả hai đầu · " + fmt(r[0]) + " đến " + fmt(r[1]) }),
       ),
-      rangeForm,
       sorted.length
         ? el(
             "ul",

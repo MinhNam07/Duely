@@ -8,7 +8,7 @@
 - Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Chủ nhật) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
 - Điều hướng tháng/năm ngay đầu lịch (`‹ Trước`, popover chọn nhanh Tháng/Năm, `Sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
 - Dải mật độ 12 tháng ở chế độ Tháng giúp quan sát phân bổ deadline theo từng tháng trong năm; bấm tiêu đề tháng ở Xem Năm hoặc ô tháng trên dải mật độ để nhảy thẳng về tháng đó.
-- Đếm khoảng ngày & đặt deadline theo khoảng: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch (kể cả xuyên tháng trong Xem Năm) để đếm số ngày, số tuần, lọc việc và tạo ngay **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác).
+- Đếm khoảng ngày & đặt deadline theo khoảng: giữ `Shift` + click hoặc kéo/chọn 2 mốc ngày trên lịch (kể cả xuyên tháng trong Xem Năm) để đếm số ngày, số tuần và lọc việc. Bấm ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
 
 ### 2. Quản lý Deadline (v2)
 - Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày bắt đầu tùy chọn (`startDate`), hạn chót (`date`), giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn. Việc kéo dài nhiều ngày hiển thị nhãn tiến độ (`BĐ`, `Ngày X/Y`, `Hạn`) nhưng chỉ tính 1 lần trong các bộ đếm theo hạn chót.

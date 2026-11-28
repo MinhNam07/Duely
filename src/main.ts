@@ -669,6 +669,14 @@ interface NavigatorWithStandalone extends Navigator {
   bindCalGridNav(ctx, $("grid"), "#grid .cell");
   bindCalGridNav(ctx, $("yearGrid"), "#yearGrid .ycell");
 
+  document.addEventListener("click", (e) => {
+    if (!ctrl.range() || e.shiftKey || document.querySelector("dialog[open]")) return;
+    const target = e.target;
+    if (!(target instanceof Element) || !target.isConnected) return;
+    if (target.closest("dialog, #grid .cell, #yearGrid .ycell, button, a, input, select, textarea, label, summary, [role='button'], [role='link'], [contenteditable], [data-no-drag]")) return;
+    ctrl.clearRange();
+  });
+
   ctrl.bindShortcuts({
     focusAdd: () => {
       const cell = document.activeElement?.closest<HTMLElement>("#grid .cell[data-k], #yearGrid .ycell[data-k]");
