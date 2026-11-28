@@ -384,7 +384,7 @@ export function renderInspector(ctx: UiContext): void {
         }),
       ),
       el("div", { class: "cf-fld" }, el("label", { for: "inspRecurrence", text: "Lặp lại" }), recurrenceSelect(addDraft.recurrence, value => { addDraft.recurrence = value; }, "inspRecurrence")),
-      el("div", { class: "cf-fld" }, el("label", { for: "inspAddTag", text: "Nhãn" }), tagInp),
+      el("div", { class: "cf-fld full insp-tag" }, el("label", { for: "inspAddTag", text: "Nhãn" }), tagInp),
       el("div", { class: "full" }, tagChips(ctx, addDraft, tagInp)),
       checklistEditor(addDraft.subtasks),
       inspErr,
@@ -420,13 +420,17 @@ export function renderInspector(ctx: UiContext): void {
     el(
       "div",
       { class: "mod-body" },
-      el("p", { class: "insp-date", text: longFmt(s.sel) }),
-      // Đỏ chỉ khi ngày đã qua còn việc chưa xong (quá hạn thật); ngày đã qua trống chỉ nhạt đi.
-      el("div", {
-        class: "insp-rel" + (off < 0 ? (fullDayList.some((it) => !it.done) ? " past ov" : " past") : ""),
-        text: rel,
-      }),
-      el("p", { class: "insp-meta", text: "Ngày thứ " + dayOfYear(s.sel) + " · Tuần ISO " + isoWeek(s.sel) }),
+      el(
+        "div",
+        { class: "insp-date-line" },
+        el("p", { class: "insp-date", text: longFmt(s.sel).slice(0, -5) }),
+        // Đỏ chỉ khi ngày đã qua còn việc chưa xong (quá hạn thật); ngày đã qua trống chỉ nhạt đi.
+        el("div", {
+          class: "insp-rel" + (off < 0 ? (fullDayList.some((it) => !it.done) ? " past ov" : " past") : ""),
+          text: rel,
+        }),
+      ),
+      el("p", { class: "insp-meta", text: s.sel.slice(0, 4) + " · Ngày thứ " + dayOfYear(s.sel) + " · Tuần ISO " + isoWeek(s.sel) }),
       form,
       ovToday.length
         ? el(

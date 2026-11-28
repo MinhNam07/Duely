@@ -1250,11 +1250,12 @@ li.ditem .micro { height: 24px; }
 }
 
 /* Inspector & forms */
-.insp-date { font-size: var(--fs-base); font-weight: 650; margin: 0; }
-.insp-rel { font-size: var(--fs-xl); font-weight: 700; margin: 2px 0; letter-spacing: -0.015em; }
-.insp-rel.past { color: var(--muted); }
-.insp-rel.past.ov { color: var(--ov); }
-.insp-meta { font-size: var(--fs-sm); color: var(--muted); margin: 0 0 10px; }
+#inspectorModule .mod-body { container-type: inline-size; }
+#inspectorModule .insp-date-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+#inspectorModule .insp-date { font-size: 20px; font-weight: 650; line-height: 1.3; margin: 0; }
+#inspectorModule .insp-rel { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+#inspectorModule .insp-rel.past.ov { color: var(--ov); }
+#inspectorModule .insp-meta { font-size: var(--fs-xs); color: var(--muted); margin: 4px 0 12px; }
 
 .compact-form, .insp-add-form {
   display: grid;
@@ -1268,6 +1269,23 @@ li.ditem .micro { height: 24px; }
 .compact-form .full, .insp-add-form .full { grid-column: 1 / -1; }
 /* Thu gọn: chỉ còn ô tên việc. Giờ, Mức, Nhãn và nút Thêm hiện khi form được focus hoặc đã có nháp. */
 .insp-add-form:not(.open) > :not(.cf-title) { display: none; }
+#inspectorModule .insp-add-form { padding: 8px; margin-bottom: 12px; }
+#inspectorModule .insp-add-form .cf-fld input,
+#inspectorModule .insp-add-form .cf-fld select { width: 100%; height: 38px; font-size: var(--fs-base); }
+#inspectorModule .insp-add-form .cf-title input { height: 40px; }
+#inspectorModule .insp-add-form .time-box { height: 38px; }
+#inspectorModule .insp-add-form .cf-fld .time-box input { width: 0; height: 100%; }
+#inspectorModule .insp-add-form .insp-tag { margin-top: 4px; }
+#inspectorModule .insp-add-form .checklist-editor { margin-top: 4px; min-width: 0; }
+#inspectorModule .insp-add-form .checklist-editor > label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+#inspectorModule .insp-add-form .checklist-list:empty { display: none; }
+#inspectorModule .insp-add-form .checklist-add { min-width: 0; }
+#inspectorModule .insp-add-form .checklist-add input { width: 0; height: 38px; padding: 0 9px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: var(--fs-base) var(--sans); }
+#inspectorModule .insp-add-form .checklist-add button { flex: none; height: 38px; padding: 0 10px; }
+#inspectorModule ul.dlist { gap: 6px; }
+@container (max-width: 250px) {
+  #inspectorModule .insp-add-form { grid-template-columns: minmax(0, 1fr); }
+}
 .cf-fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cf-fld label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .cf-fld input, .cf-fld select {
