@@ -47,4 +47,4 @@ Cập nhật lần cuối: 2026-11-28
 ## Việc đang dở / bước tiếp theo
 - Worktree `feat/duely-combined`: không đụng `main`, commit, push, deploy hay đổi backend nếu chưa được yêu cầu.
 - iCal subscription (`/api/feed/*.ics`) là hướng đã chốt, chưa ghi nhận triển khai. Kiểm tra trên điện thoại thật khi có bản HTTPS.
-- 2026-11-28 – Đã gộp thành công tính năng từ `fix/range-deadline-dialog` vào `main` (commit `2da15cd`): dọn sạch form tạo việc phụ trong thẻ Đếm khoảng; khi có khoảng chọn (`range`), bấm vào bất kỳ ngày nào trong khoảng sẽ mở ngay Quick-Add Dialog với hai mốc ngày (`startDate → date`) điền sẵn; bấm vào ngày ngoài khoảng hoặc click ra ngoài lịch sẽ hủy chọn khoảng; 86/86 unit test pass, typecheck 0 lỗi, build sản xuất hoàn tất.
+- 2026-11-28 – Bố cục hoàn chỉnh trên `main` (commit `a0fc638`): Bố cục Bento 3 cột cân đối (Cột trái 280px: Quá hạn + Danh sách việc; Cột giữa ~740px: Lưới Lịch vừa vặn; Cột phải 280px: Đếm khoảng & chia sẻ); Chi tiết ngày mở thành Modal nổi trung tâm với vi mô animation mượt mà; Bấm ngày trong khoảng mở Quick-Add Dialog với hai mốc ngày điền sẵn; 86/86 test pass, typecheck 0 lỗi, build sản xuất hoàn tất.
