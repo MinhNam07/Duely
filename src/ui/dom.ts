@@ -284,16 +284,14 @@ function isOutsideDialog(e: PointerEvent, dlg: HTMLDialogElement): boolean {
 }
 
 export function initDialogLightDismissFallback(): void {
-  if ("closedBy" in HTMLDialogElement.prototype) return;
   for (const dlg of document.querySelectorAll<HTMLDialogElement>('dialog[closedby="any"]')) {
-    let pressedOutside = false;
-    dlg.addEventListener("pointerdown", (e) => {
-      pressedOutside = isOutsideDialog(e, dlg);
-    });
-    dlg.addEventListener("pointerup", (e) => {
-      const ok = pressedOutside;
-      pressedOutside = false;
-      if (ok && isOutsideDialog(e, dlg)) dlg.close();
+    dlg.addEventListener("click", (e) => {
+      if (e.target === dlg) {
+        const r = dlg.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) {
+          dlg.close();
+        }
+      }
     });
   }
 }

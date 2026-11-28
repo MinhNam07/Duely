@@ -17,6 +17,7 @@ import {
 import type { ControllerState } from "./state";
 import { $, chevronIcon, el, isMobile, setRefocus, svgIcon, warnIcon } from "./dom";
 import type { UiContext } from "./ui-context";
+import { openDayDetail } from "./sidebar";
 
 function dayTitles(list: ReturnType<typeof sortDay>): string {
   const titles: string[] = [];
@@ -79,8 +80,8 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => {
-              if (!s.rangeMode && !e.shiftKey) ctx.actions.revealPanel("detail");
-              ctx.ctrl.select(k, e.shiftKey);
+              if (s.rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
+              else openDayDetail(ctx, k);
             },
           },
           el("span", { class: "ynum", text: String(day) }),
@@ -275,8 +276,8 @@ export function renderGrid(ctx: UiContext): void {
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => {
-              if (!s.rangeMode && !e.shiftKey) ctx.actions.revealPanel("detail");
-              ctx.ctrl.select(k, e.shiftKey);
+              if (s.rangeMode || e.shiftKey) ctx.ctrl.select(k, e.shiftKey);
+              else openDayDetail(ctx, k);
             },
           },
           el(

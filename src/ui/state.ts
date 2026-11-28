@@ -907,12 +907,12 @@ export function createController(hooks: ControllerHooks) {
     renderAll();
   }
 
-  function rescheduleItem(id: string, mode: "tomorrow" | "plus7"): void {
+  function rescheduleItem(id: string, mode: "plus1" | "plus7"): void {
     if (readonly) return;
     const it = items.find(x => x.id === id);
     if (!it) return;
     T = getTodayKey();
-    const targetDate = mode === "tomorrow" ? addDays(T, 1) : addDays(it.date < T ? T : it.date, 7);
+    const targetDate = mode === "plus1" ? addDays(it.date, 1) : addDays(it.date < T ? T : it.date, 7);
     const startDate = it.startDate ? addDays(targetDate, -diff(it.startDate, it.date)) : null;
     lastUndo = {
       itemsSnapshot: snapshotItems(),
@@ -1389,7 +1389,7 @@ export function createController(hooks: ControllerHooks) {
     } else if (where === "agenda") {
       targets.push("#agendaModule .empty-box", '#agendaModule .ag-tab[aria-pressed="true"]', "#agendaModule select");
     } else if (where === "day") {
-      targets.push("#inspectorModule .empty-box", '#inspectorModule .insp-add-form button[type="submit"]', "#inspectorModule .insp-qa");
+      targets.push("#dayDetailDialog .empty-box", '#dayDetailDialog .insp-add-form button[type="submit"]', "#dayDlgClose");
     } else if (where === "range") {
       targets.push("#rangeModule .empty-box", "#rangeModule .mod-head button");
     }
@@ -1463,7 +1463,7 @@ export function createController(hooks: ControllerHooks) {
           if (kl === "m") {
             if (it.done) return;
             setRefocus(buildRowRefocus(row));
-            rescheduleItem(id, "tomorrow");
+            rescheduleItem(id, "plus1");
             return;
           }
           if (kl === "w") {
@@ -1516,9 +1516,9 @@ export function createController(hooks: ControllerHooks) {
     if (mp && !mp.hidden) return true;
     const a = document.activeElement;
     if (!a) return false;
-    // Sau khi thêm xong, #inspAddTitle trống & form đã thu gọn thì không chặn render đồng bộ nền
+    // Sau khi thêm xong, ô tiêu đề trống và form đã thu gọn thì không chặn render đồng bộ nền.
     if (
-      a.id === "inspAddTitle" &&
+      a.id === "dayDlgAddTitle" &&
       !(a as HTMLInputElement).value.trim() &&
       !a.closest(".insp-add-form.open")
     ) {
@@ -1537,8 +1537,8 @@ export function createController(hooks: ControllerHooks) {
     }
     const activeId = document.activeElement?.id || "";
     renderAll();
-    if (activeId === "inspAddTitle" && document.hasFocus?.()) {
-      document.getElementById("inspAddTitle")?.focus();
+    if (activeId === "dayDlgAddTitle" && document.hasFocus?.()) {
+      document.getElementById("dayDlgAddTitle")?.focus();
     }
   };
 

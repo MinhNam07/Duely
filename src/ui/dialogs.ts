@@ -30,13 +30,12 @@ export interface QuickAddApi {
   renderQaChips: () => void;
   isQaOpen: () => boolean;
   setSuppressQaRestoreFocus: (v: boolean) => void;
-  setQaTagValue: (val: string) => void;
 }
 
 export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
   const qaDlg = $<HTMLDialogElement>("quickAddDialog");
   const qaErr = $("qaErr");
-  const { field, input: qaTag, refresh: renderQaChips } = createTagField(ctx, "qaTag", true);
+  const { field, refresh: renderQaChips } = createTagField(ctx, "qaTag", true);
   $("qaTagMount").replaceWith(field);
   const error = createErrorState(ctx.drafts.addDraft, qaErr);
   bindCreateShortcut($<HTMLFormElement>("qaForm"));
@@ -136,15 +135,16 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
     setTimeInvalid(qaTime, addDraft.error?.field === "time");
     qaPriority.value = addDraft.priority === "urgent" ? "urgent" : "normal";
     qaRecurrence.value = addDraft.recurrence || "";
-    qaTag.value = addDraft.tag;
     qaChecklist.replaceChildren(createChecklist(addDraft, "qaSteps", msg => msg ? error.show("checklist", msg) : error.clear("checklist")));
     renderQaChips();
     error.restore();
     qaDlg.showModal();
     syncQaViewport();
     if (window.visualViewport) window.visualViewport.addEventListener("resize", syncQaViewport);
-    if (reopening) qaTag.focus();
-    else qaTitle.focus();
+    const returnChip = reopening
+      ? field.querySelector<HTMLButtonElement>('.tchip[aria-pressed="true"]') ?? field.querySelector<HTMLButtonElement>(".tchip-manage")
+      : null;
+    (returnChip ?? qaTitle).focus();
   }
 
   $("qaForm").addEventListener("submit", (e) => {
@@ -175,7 +175,7 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
       title: parsed.cleanTitle,
       time: pt.value || parsed.time || null,
       priority: (qaPriority.value === "urgent" || parsed.urgent ? "urgent" : "normal") as Priority,
-      tag: qaTag.value || parsed.tag || "",
+      tag: ctx.drafts.addDraft.tag || parsed.tag || "",
       recurrence: ctx.drafts.addDraft.recurrence || parsed.recurrence || null,
       subtasks: pending.steps,
     };
@@ -217,9 +217,6 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
     isQaOpen: () => qaDlg.open,
     setSuppressQaRestoreFocus: (v: boolean) => {
       suppressQaRestoreFocus = v;
-    },
-    setQaTagValue: (val: string) => {
-      qaTag.value = val;
     },
   };
 }
@@ -563,7 +560,6 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
       ctx.drafts.addDraft.time = $<HTMLInputElement>("qaTime").value;
       const priVal = $<HTMLSelectElement>("qaPriority").value;
       ctx.drafts.addDraft.priority = (priVal === "urgent" ? "urgent" : "normal") as Priority;
-      ctx.drafts.addDraft.tag = $<HTMLInputElement>("qaTag").value;
       qaApi.setSuppressQaRestoreFocus(true);
       $<HTMLDialogElement>("quickAddDialog").close();
       tagMgrReturnEl = null;
@@ -672,7 +668,7 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
       return;
     }
     const fromToolsPop = !!(elTarget && toolsPop.contains(elTarget));
-    for (const sel of [selFallback, fromToolsPop ? "#toolsSummary" : null, "#inspAddTag", "#mobBtnTags", "#btnNew", "#dockTools"]) {
+    for (const sel of [selFallback, fromToolsPop ? "#toolsSummary" : null, "#inspAddTag .tchip-manage", "#mobBtnTags", "#btnNew", "#dockTools"]) {
       if (!sel) continue;
       const node = document.querySelector<HTMLElement>(sel);
       if (isTagTargetVis(node)) {

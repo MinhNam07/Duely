@@ -220,7 +220,6 @@ svg { flex: none; }
 
 .sync-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 500 var(--fs-xs)/1.25 var(--sans); }
 .backup-group { display: grid; border-block: 1px solid var(--edge); padding-block: 4px; }
-.steps-toggle { margin-bottom: 4px; }
 .cmd-right { display: flex; align-items: center; gap: 8px; position: relative; }
 .cbtn {
   height: 34px;
@@ -457,14 +456,12 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 /* Bento layout */
 .bento {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr) 260px;
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
 @media (min-width: 1440px) {
-  .bento.rail-collapsed { grid-template-columns: minmax(0, 1fr) 260px; }
-  /* Chi tiết ngày không cuộn lồng bên trong; cả cột phải dài theo nội dung */
-  #inspectorModule ul.dlist { max-height: none; overflow: visible; }
+  .bento.rail-collapsed { grid-template-columns: minmax(0, 1fr); }
 }
 .list-panel { display: grid; gap: 16px; min-width: 0; }
 .rail-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; background: var(--hover); border-radius: var(--r-sm); }
@@ -1257,13 +1254,56 @@ li.ditem .micro { height: 24px; }
   li.ditem .micro.del:hover, li.ditem .micro.del:focus-visible { border-color: var(--ov-bd); background: var(--ov-wash); }
 }
 
-/* Inspector & forms */
-#inspectorModule .mod-body { container-type: inline-size; }
-#inspectorModule .insp-date-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-#inspectorModule .insp-date { font-size: 20px; font-weight: 650; line-height: 1.3; margin: 0; }
-#inspectorModule .insp-rel { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-#inspectorModule .insp-rel.past.ov { color: var(--ov); }
-#inspectorModule .insp-meta { font: 400 var(--fs-xs)/1.3 var(--sans); color: var(--faint-text); margin: 2px 0 8px; }
+/* Day detail dialog & forms */
+.day-dlg { width: 90vw; max-width: 560px; max-height: 85vh; padding: 0; border: 1px solid var(--edge); border-radius: var(--r); background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px rgba(0,0,0,.12); overflow: hidden; }
+.day-dlg[open] { animation: day-dlg-in .18s cubic-bezier(.16, 1, .3, 1); }
+.day-dlg::backdrop { background: rgba(0, 0, 0, .4); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+@keyframes day-dlg-in {
+  from { opacity: 0; transform: scale(.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes day-sheet-in {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes slide-from-right {
+  from { opacity: .3; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-from-left {
+  from { opacity: .3; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.day-dlg-handle { display: none; }
+.day-dlg-head { display: flex; align-items: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--edge); }
+.day-dlg-heading { flex: 1; min-width: 0; text-align: center; }
+.day-dlg-heading h2 { margin: 0; font-size: 18px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.day-dlg-head button { flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 20px; cursor: pointer; }
+.day-dlg-head button:hover { background: var(--hover); }
+.day-dlg-head button:active { transform: scale(.97); }
+#dayDlgClose { font-size: 14px; }
+.day-dlg .insp-rel { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--hover); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.day-dlg .insp-rel.past.ov { color: var(--ov); }
+.day-dlg-body { max-height: calc(85vh - 85px); padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.day-dlg-body.slide-next { animation: slide-from-right .16s ease-out; }
+.day-dlg-body.slide-prev { animation: slide-from-left .16s ease-out; }
+.day-dlg { font-variant-numeric: tabular-nums; }
+.day-dlg-body ul.dlist { max-height: none; overflow: visible; gap: 6px; }
+.day-dlg-empty { display: grid; place-items: center; gap: 8px; padding: 24px 12px; color: var(--muted); text-align: center; }
+.day-dlg-empty[hidden], #dayDlgList[hidden] { display: none; }
+.day-dlg-empty p { margin: 0; }
+#dayDlgFormHost { margin-top: 16px; }
+@media (max-width: 959.98px) {
+  .day-dlg { position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: 100%; max-height: 85vh; border-radius: 18px 18px 0 0; }
+  .day-dlg[open] { animation: day-sheet-in .24s cubic-bezier(.2, .8, .2, 1); }
+  .day-dlg-handle { display: block; width: 36px; height: 4px; margin: 9px auto 0; border-radius: 999px; background: var(--edge); }
+  .day-dlg-handle, .day-dlg-head { touch-action: pan-x; }
+  .day-dlg-head { padding-top: 10px; }
+  .day-dlg-body { max-height: calc(85vh - 98px); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-dlg[open], .day-dlg-body.slide-next, .day-dlg-body.slide-prev { animation: none; }
+}
 
 .compact-form, .insp-add-form {
   display: grid;
@@ -1277,31 +1317,37 @@ li.ditem .micro { height: 24px; }
 .compact-form .full, .insp-add-form .full { grid-column: 1 / -1; }
 /* Thu gọn: chỉ còn ô tên việc. Giờ, Mức, Nhãn và nút Thêm hiện khi form được focus hoặc đã có nháp. */
 .insp-add-form:not(.open) > :not(.cf-title) { display: none; }
-#inspectorModule .insp-add-form { padding: 8px; margin-bottom: 12px; }
-#inspectorModule .insp-add-form .cf-fld input,
-#inspectorModule .insp-add-form .cf-fld select { width: 100%; height: 38px; font-size: var(--fs-base); }
-#inspectorModule .insp-add-form .cf-title input { height: 40px; }
-#inspectorModule .insp-add-form .time-box { height: 38px; }
-#inspectorModule .insp-add-form .cf-fld .time-box input { width: 0; height: 100%; }
-#inspectorModule .insp-add-form .insp-tag { margin-top: 4px; }
-#inspectorModule .insp-add-form .insp-tag-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-#inspectorModule .insp-add-form .checklist-editor { margin-top: 4px; min-width: 0; }
-#inspectorModule .insp-add-form .checklist-editor > label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-#inspectorModule .insp-add-form .checklist-list:empty { display: none; }
+.day-dlg .insp-add-form { padding: 8px; margin-bottom: 0; }
+.day-dlg .insp-add-form .cf-fld input,
+.day-dlg .insp-add-form .cf-fld select { width: 100%; height: 38px; font-size: var(--fs-base); }
+.day-dlg .insp-add-form .cf-title input { height: 40px; }
+.day-dlg .insp-add-form .time-box { height: 38px; }
+.day-dlg .insp-add-form .cf-fld .time-box input { width: 0; height: 100%; }
+.day-dlg .insp-add-form .insp-tag { margin-top: 4px; }
+.day-dlg .insp-add-form .insp-tag-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.day-dlg .insp-add-form .checklist-editor { margin-top: 4px; min-width: 0; }
+.day-dlg .insp-add-form .checklist-editor > label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.day-dlg .insp-add-form .checklist-list:empty { display: none; }
 :is(.insp-add-form, .qa-form) .insp-checklist-box { min-width: 0; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); }
-:is(.insp-add-form, .qa-form) .insp-checklist-box .checklist-list { margin: 0; padding: 4px 10px; }
-:is(.insp-add-form, .qa-form) .insp-checklist-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; }
-:is(.insp-add-form, .qa-form) .insp-checklist-row + .insp-checklist-row, :is(.insp-add-form, .qa-form) .checklist-list:not(:empty) + .insp-checklist-rows .insp-checklist-row:first-child { border-top: 1px solid var(--edge); }
+:is(.insp-add-form, .qa-form) .insp-checklist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-top: 1px solid var(--edge); }
 :is(.insp-add-form, .qa-form) .insp-checklist-row:focus-within { outline: 2px solid var(--blue); outline-offset: -2px; }
-:is(.insp-add-form, .qa-form) .insp-checklist-bullet { width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: 50%; background: transparent; }
-:is(.insp-add-form, .qa-form) .insp-checklist-row input { min-width: 0; width: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--ink); font: var(--fs-base) var(--sans); }
+:is(.insp-add-form, .qa-form) .insp-checklist-row input { min-width: 0; width: 100%; height: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--ink); font: var(--fs-base) var(--sans); }
 :is(.insp-add-form, .qa-form) .insp-checklist-row input::placeholder { color: var(--faint-text); }
+:is(.insp-add-form, .qa-form) .insp-checklist-row .del { color: var(--muted); background: transparent; border-color: transparent; }
 :is(.insp-add-form, .qa-form) .insp-checklist-actions { border-top: 1px solid var(--edge); padding: 4px 8px; }
-:is(.insp-add-form, .qa-form) .insp-checklist-more { min-height: 28px; height: 28px; }
-#inspectorModule ul.dlist { gap: 6px; }
-@container (max-width: 250px) {
-  #inspectorModule .insp-add-form { grid-template-columns: minmax(0, 1fr); }
+:is(.insp-add-form, .qa-form) .steps-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); background: transparent; border-color: var(--edge); }
+:is(.insp-add-form, .qa-form) .insp-checklist-box > .steps-toggle { display: flex; width: 100%; justify-content: space-between; border: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; color: var(--ink); }
+:is(.insp-add-form, .qa-form) .steps-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+:is(.insp-add-form, .qa-form) :is(.steps-toggle, .insp-checklist-more, .insp-checklist-undo, .insp-checklist-row .del):focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-more { min-height: 28px; height: 28px; color: var(--muted); background: transparent; border-color: transparent; }
+:is(.insp-add-form, .qa-form) .insp-checklist-more:hover { color: var(--ink); background: var(--hover); }
+:is(.insp-add-form, .qa-form) .insp-checklist-capacity { display: block; padding: 2px 4px; color: var(--muted); font-size: var(--fs-xs); }
+:is(.insp-add-form, .qa-form) .insp-checklist-capacity[hidden] { display: none; }
+@media (max-width: 959.98px) {
+  :is(.insp-add-form, .qa-form) :is(.steps-toggle, .insp-checklist-more, .insp-checklist-undo, .insp-checklist-row .del) { min-width: 44px; min-height: 44px; height: auto; }
+  :is(.insp-add-form, .qa-form) .insp-checklist-row, :is(.insp-add-form, .qa-form) .insp-checklist-row input { min-height: 44px; }
 }
+.create-tag-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .cf-fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cf-fld label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .cf-fld input, .cf-fld select {
@@ -1623,16 +1669,9 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .qa-actions { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
 .qa-actions .cbtn { min-height: 48px; font-size: var(--fs-base); }
 
-/* >= 1200px dùng Bento 3 cột gốc: Quá hạn + Danh sách việc | Lịch | Chi tiết ngày + Đếm khoảng.
-   960px – 1199px: không đủ chỗ cho 3 cột, nên Chi tiết ngày + Đếm khoảng xuống dưới lịch. */
-@media (min-width: 960px) and (max-width: 1439.98px) {
-  .bento {
-    grid-template-columns: 280px minmax(0, 1fr);
-    grid-template-areas: "left cal" "left right";
-  }
-  .rail-left { grid-area: left; }
-  .cal-center { grid-area: cal; }
-  .rail-right { grid-area: right; }
+/* >= 960px: Bento 2 cột: Cột trái (Quá hạn + Danh sách việc) | Lịch mở rộng tối đa */
+@media (min-width: 960px) {
+  .rail-right { display: none; }
 }
 
 /* Mobile-only controls: hidden on desktop >= 960px */
@@ -1644,14 +1683,13 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .app { padding: 10px 10px calc(120px + env(safe-area-inset-bottom)); }
   .cmdbar { gap: 10px; margin-bottom: 10px; padding: 0; }
-  .qa-form .insp-checklist-row, .qa-form .insp-checklist-row button, .qa-form .insp-checklist-more, .qa-form .steps-toggle { min-height: 44px; }
+  :is(.qa-form, .insp-add-form) .insp-checklist-row, :is(.qa-form, .insp-add-form) .insp-checklist-row button, :is(.qa-form, .insp-add-form) .insp-checklist-more, :is(.qa-form, .insp-add-form) .steps-toggle { min-height: 44px; }
   .qa-form .insp-checklist-row input { min-height: 44px; font-size: 16px; }
   .sync-indicator { max-width: 104px; flex-wrap: wrap; }
   .cmd-main { order: 1; width: 100%; gap: 8px; }
   .app-title { flex: 1; min-width: 0; font-size: var(--fs-xl); overflow: hidden; text-overflow: ellipsis; }
   .sync-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 500 var(--fs-xs)/1.25 var(--sans); }
 .backup-group { display: grid; border-block: 1px solid var(--edge); padding-block: 4px; }
-.steps-toggle { margin-bottom: 4px; }
 .cmd-right { display: none; }
   #btnToday {
     display: inline-flex;
@@ -1710,8 +1748,7 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   #appRoot[data-mob="agenda"] .rail-right,
   #appRoot[data-mob="agenda"] .mstrip,
   #appRoot[data-mob="tools"] .cal-center,
-  #appRoot[data-mob="tools"] .rail-left,
-  #appRoot[data-mob="tools"] #inspectorModule { display: none; }
+  #appRoot[data-mob="tools"] .rail-left { display: none; }
   #appRoot[data-mob="cal"][data-range="1"] #rangeModule { order: -1; }
   #appRoot[data-mob="cal"][data-range="0"] #rangeModule .mod-body { display: none; }
   #appRoot[data-mob="tools"] #mobToolsCard { display: block; order: -1; }
@@ -1763,10 +1800,7 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .foot-mob > span { flex: 1 1 160px; min-width: 0; color: var(--ink); font-weight: 500; }
   .foot-mob .cbtn.sm { min-height: 44px; }
 
-  /* Inspector */
-  .insp-add-form { display: none; }
-  .insp-qa { display: inline-flex; min-height: 44px; padding: 0 12px; font-size: var(--fs-base); }
-  #inspectorModule .mod-head h2 { flex: 1; min-width: 0; }
+  .day-dlg .insp-add-form { display: grid; }
 
   /* Tools tab */
   .mt-lbl { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -1959,8 +1993,6 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .c-ov { padding: 0 2px; height: 15px; line-height: 13px; }
   .c-dots { gap: 1px; }
   .cd { width: 4.5px; height: 4.5px; }
-  /* 320px: bỏ số đếm ở đầu Chi tiết ngày để tiêu đề không xuống dòng cạnh nút Thêm */
-  #inspectorModule .mod-head .c-more { display: none; }
 }
 @media (max-width: 479.98px) {
   .mstrip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

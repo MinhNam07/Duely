@@ -1,4 +1,4 @@
-import { MAX_ITEMS, pad, summary, tagKey, TITLE_MAX, validKey } from "../shared/logic";
+import { addDays, MAX_ITEMS, pad, summary, tagKey, TITLE_MAX, validKey } from "../shared/logic";
 import { isDark, mqDark, readThemePref, THEME_KEY, type ThemePref } from "./core/color";
 import { bindCalGridNav, createMonthPicker, renderGrid, renderMonthsStrip } from "./ui/calendar";
 import { closeClockIfOpen, initClockDialog } from "./ui/clock";
@@ -17,7 +17,7 @@ import {
   restoreFocus,
   svgIcon,
 } from "./ui/dom";
-import { renderBackupInfo, renderInspector, renderLeftRail, renderRangeModule } from "./ui/sidebar";
+import { openDayDetail, renderBackupInfo, renderDayDetailDialog, renderLeftRail, renderRangeModule } from "./ui/sidebar";
 import { createController, type AppController } from "./ui/state";
 import { createDefaultDrafts, createUiContext, type MobTab, type UiActions, type UiContext } from "./ui/ui-context";
 
@@ -69,18 +69,15 @@ interface NavigatorWithStandalone extends Navigator {
 
   function layoutRails(): void {
     const tabbed = mqTabs.matches;
-    $("railTabs").hidden = !tabbed;
+    $("railTabs").hidden = true;
     $("railToggle").hidden = !mqWide.matches;
     $("railToggle").setAttribute("aria-expanded", String(!collapsed));
     $("leftRail").hidden = mqWide.matches && collapsed;
     $("bento").classList.toggle("rail-collapsed", mqWide.matches && collapsed);
-    const inspector = $("inspectorModule");
-    const host = $(tabbed ? "detailPanel" : "rightRail");
-    if (inspector.parentElement !== host) host.prepend(inspector);
     for (const key of ["list", "detail"] as const) {
       const panel = $(key + "Panel"), tab = $(key + "Tab");
       const selected = activePanel === key;
-      panel.hidden = tabbed ? !selected : key === "detail";
+      panel.hidden = key === "detail";
       if (tabbed) {
         panel.setAttribute("role", "tabpanel");
         panel.setAttribute("aria-labelledby", tab.id);
@@ -129,7 +126,7 @@ interface NavigatorWithStandalone extends Navigator {
     if (mqWide.matches) updateRailToggle();
     renderBackupInfo(ctx);
     renderCmdBar(ctx);
-    renderInspector(ctx);
+    renderDayDetailDialog(ctx);
     renderLeftRail(ctx);
     renderGrid(ctx);
     renderRangeModule(ctx);
@@ -139,12 +136,10 @@ interface NavigatorWithStandalone extends Navigator {
   }
 
   function focusAdd(): void {
-    if (isMobile()) {
-      if (!ctrl.getState().readonly) qaApi.openQuickAdd();
-      return;
-    }
-    revealPanel("detail");
-    const inp = document.getElementById("inspAddTitle");
+    if (ctrl.getState().readonly) return;
+    const dialog = $<HTMLDialogElement>("dayDetailDialog");
+    if (!dialog.open) openDayDetail(ctx, ctrl.getState().sel);
+    const inp = document.getElementById("dayDlgAddTitle");
     if (inp) {
       inp.focus();
       inp.scrollIntoView({ block: "nearest" });
@@ -382,7 +377,6 @@ interface NavigatorWithStandalone extends Navigator {
     onTagRenamed(oldKey, newName) {
       if (tagKey(drafts.addDraft.tag) === oldKey) {
         drafts.addDraft.tag = newName;
-        qaApi.setQaTagValue(newName);
       }
       if (drafts.editDraft && tagKey(drafts.editDraft.tag) === oldKey) {
         drafts.editDraft.tag = newName;
@@ -391,7 +385,6 @@ interface NavigatorWithStandalone extends Navigator {
     onTagDeleted(k) {
       if (tagKey(drafts.addDraft.tag) === k) {
         drafts.addDraft.tag = "";
-        qaApi.setQaTagValue("");
       }
       if (drafts.editDraft && tagKey(drafts.editDraft.tag) === k) {
         drafts.editDraft.tag = "";
@@ -422,6 +415,56 @@ interface NavigatorWithStandalone extends Navigator {
   replanApi = initReplanDialog(ctx);
   mpApi = createMonthPicker(ctx);
   const { openHelp } = initHelpDialog(toolsPop);
+  const dayDialog = $<HTMLDialogElement>("dayDetailDialog");
+  const dayBody = $("dayDlgBody");
+  let daySlideTimer: number | undefined;
+  const stepDay = (delta: number) => {
+    ctrl.select(addDays(ctrl.getState().sel, delta), false);
+    clearTimeout(daySlideTimer);
+    dayBody.classList.remove("slide-prev", "slide-next");
+    void dayBody.offsetWidth;
+    dayBody.classList.add(delta < 0 ? "slide-prev" : "slide-next");
+    daySlideTimer = window.setTimeout(() => dayBody.classList.remove("slide-prev", "slide-next"), 160);
+  };
+  $("dayDlgPrev").addEventListener("click", () => stepDay(-1));
+  $("dayDlgNext").addEventListener("click", () => stepDay(1));
+  $("dayDlgClose").addEventListener("click", () => dayDialog.close());
+  dayDialog.addEventListener("keydown", (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, select, [contenteditable=true]")) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      event.stopPropagation();
+      stepDay(event.key === "ArrowLeft" ? -1 : 1);
+    } else if (event.key.toLowerCase() === "n") {
+      event.preventDefault();
+      event.stopPropagation();
+      document.getElementById("dayDlgAddTitle")?.focus();
+    }
+  });
+  let daySwipe: { id: number; x: number; y: number } | null = null;
+  for (const surface of [$("dayDlgHandle"), dayDialog.querySelector<HTMLElement>(".day-dlg-head")!]) {
+    surface.addEventListener("pointerdown", (event) => {
+      if (!dayDialog.open || !isMobile() || event.pointerType !== "touch" || daySwipe || (event.target as HTMLElement).closest("button")) return;
+      daySwipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      surface.setPointerCapture(event.pointerId);
+    });
+    surface.addEventListener("pointerup", (event) => {
+      if (!daySwipe || daySwipe.id !== event.pointerId) return;
+      const dx = event.clientX - daySwipe.x;
+      const dy = event.clientY - daySwipe.y;
+      daySwipe = null;
+      if (dy > 60 && dy > Math.abs(dx)) dayDialog.close();
+    });
+    surface.addEventListener("pointercancel", (event) => {
+      if (daySwipe?.id === event.pointerId) daySwipe = null;
+    });
+    surface.addEventListener("lostpointercapture", (event) => {
+      if (daySwipe?.id === event.pointerId) daySwipe = null;
+    });
+  }
+  dayDialog.addEventListener("close", () => restoreDialogFocus());
 
   // Tab activation never changes the selected date or reconstructs either module.
   for (const key of ["list", "detail"] as const) {
@@ -443,7 +486,7 @@ interface NavigatorWithStandalone extends Navigator {
   function adaptRails(): void {
     const active = document.activeElement;
     const key = focusKey(active);
-    const inDetail = !!active?.closest("#inspectorModule");
+    const inDetail = !!active?.closest("#dayDetailDialog");
     const inList = !!active?.closest("#listPanel");
     if (mqTabs.matches && (inDetail || inList)) activePanel = inDetail ? "detail" : "list";
     render();
@@ -518,15 +561,6 @@ interface NavigatorWithStandalone extends Navigator {
   $("btnReadonly").addEventListener("click", () => ctrl.toggleReadonlyPreview());
   $("btnTags").addEventListener("click", () => tagApi.openTagManager($("btnTags")));
 
-  // Thẻ Chi tiết ngày đổi chiều cao theo cửa sổ: cập nhật lại dấu "còn việc bên dưới"
-  window.addEventListener(
-    "resize",
-    () => {
-      const b = document.querySelector<HTMLElement>("#inspectorModule .mod-body");
-      if (b) b.classList.toggle("more-below", b.scrollHeight - b.scrollTop - b.clientHeight > 4);
-    },
-    { passive: true },
-  );
 
   // Bỏ qua phần đầu trang: đưa focus thẳng vào ô ngày đang chọn của lưới
   $("skipToCal").addEventListener("click", (e) => {

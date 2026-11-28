@@ -1,11 +1,9 @@
 import {
   agendaList,
   allTags,
-  dayOfYear,
   diff,
   fmt,
   fmtDM,
-  isoWeek,
   isOverdue,
   longFmt,
   MAX_BATCH_DAYS,
@@ -26,6 +24,7 @@ import type { UiContext } from "./ui-context";
 export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate: () => string): () => void {
   const hints = el("div", { class: "qa-hint-chips", role: "group", "aria-label": "Gợi ý nhập thông minh" });
   input.insertAdjacentElement("afterend", hints);
+  if (input.id === "dayDlgAddTitle") hints.id = "dayDlgAddChips";
   const render = () => {
     const parsed = parseQuickAdd(input.value, baseDate(), ctx.ctrl.getTags());
     const entries: Array<[string | undefined, string | undefined, string]> = [
@@ -189,15 +188,11 @@ export function renderLeftRail(ctx: UiContext): void {
   );
 }
 
-export function renderInspector(ctx: UiContext): void {
+export function renderDayDetailDialog(ctx: UiContext): void {
   const s = ctx.ctrl.getState();
-  const mod = $("inspectorModule");
   const off = diff(s.T, s.sel);
   const rel = off === 0 ? "Hôm nay" : off > 0 ? "Còn " + off + " ngày" : "Qua " + -off + " ngày";
-  const fullDayList = sortDay(ctx.ctrl.listOf(s.sel));
-  // Hôm nay: việc đã quá giờ đã có ở mục Quá hạn, ở đây chỉ còn một dòng tóm tắt dẫn tới đó (không liệt kê hai lần).
-  const ovToday = s.sel === s.T && !s.readonly ? fullDayList.filter((it) => isOverdue(it, s.T, s.NOW)) : [];
-  const dayList = ovToday.length ? fullDayList.filter((it) => !ovToday.includes(it)) : fullDayList;
+  const dayList = sortDay(ctx.ctrl.listOf(s.sel));
 
   let form: HTMLFormElement | null = null;
   if (!s.readonly) {
@@ -225,6 +220,7 @@ export function renderInspector(ctx: UiContext): void {
     form = el(
       "form",
       {
+        id: "dayDlgAddForm",
         class: "insp-add-form" + (ctx.drafts.inspAddOpen || !draftEmpty() ? " open" : ""),
         novalidate: true,
         // Mở rộng khi focus vào form; thu lại khi focus rời đi mà chưa nhập gì (không đụng tới khi đang mở đồng hồ chọn giờ).
@@ -232,7 +228,7 @@ export function renderInspector(ctx: UiContext): void {
           const f = e.currentTarget as HTMLFormElement;
           const t = e.target as HTMLElement | null;
           // Focus vào ô tên trống chưa mở rộng (giữ danh sách của ngày trong tầm nhìn); gõ chữ hoặc focus ô khác mới mở.
-          if (t && t.id === "inspAddTitle" && draftEmpty()) return;
+          if (t && t.id === "dayDlgAddTitle" && draftEmpty()) return;
           if (!f.classList.contains("open")) {
             ctx.drafts.inspAddOpen = true;
             f.classList.add("open");
@@ -243,7 +239,7 @@ export function renderInspector(ctx: UiContext): void {
         onfocusout: (e: FocusEvent) => {
           const f = e.currentTarget as HTMLFormElement;
           setTimeout(() => {
-            if (!f.isConnected || f.contains(document.activeElement) || document.querySelector("dialog[open]") || !draftEmpty())
+            if (!f.isConnected || f.contains(document.activeElement) || document.querySelector("dialog[open]:not(#dayDetailDialog)") || !draftEmpty())
               return;
             ctx.drafts.inspAddOpen = false;
             f.classList.remove("open");
@@ -297,7 +293,7 @@ export function renderInspector(ctx: UiContext): void {
             ctx.actions.focusAdd();
             if (newest) {
               const escId = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(newest.id) : newest.id;
-              const row = document.querySelector('#inspectorModule li.ditem[data-id="' + escId + '"]');
+              const row = document.querySelector('#dayDetailDialog li.ditem[data-id="' + escId + '"]');
               if (row) {
                 row.classList.add("just-added");
                 row.scrollIntoView({ block: "nearest" });
@@ -310,10 +306,10 @@ export function renderInspector(ctx: UiContext): void {
       el(
         "div",
         { class: "cf-fld full cf-title" },
-        el("label", { for: "inspAddTitle", text: "Thêm vào " + fmtDM(addDraft.date || s.sel) }),
+        el("label", { for: "dayDlgAddTitle", text: "Thêm vào " + fmtDM(addDraft.date || s.sel) }),
         el("input", {
           type: "text",
-          id: "inspAddTitle",
+          id: "dayDlgAddTitle",
           placeholder: "Tên việc, Enter để thêm",
           value: addDraft.title,
           maxlength: String(TITLE_MAX),
@@ -381,83 +377,33 @@ export function renderInspector(ctx: UiContext): void {
       ),
     );
     bindCreateShortcut(form);
-    const titleInput = form.querySelector<HTMLInputElement>("#inspAddTitle");
+    const titleInput = form.querySelector<HTMLInputElement>("#dayDlgAddTitle");
     if (titleInput) quickAddHints(titleInput, ctx, () => ctx.ctrl.getState().T);
   }
 
-  mod.replaceChildren(
-    el(
-      "div",
-      { class: "mod-head" },
-      el("h2", { id: "inspectorHeading", tabindex: "-1", text: "Chi tiết ngày" }),
-      el("span", { class: "c-more", text: fullDayList.length + " việc" }),
-      !s.readonly
-        ? el(
-            "button",
-            {
-              type: "button",
-              class: "cbtn cbtn-pri insp-qa",
-              onclick: () => ctx.actions.openQuickAdd(),
-            },
-            svgIcon("plus", 14),
-            "Thêm vào " + fmtDM(ctx.drafts.addDraft.date || s.sel),
-          )
-        : null,
-    ),
-    el(
-      "div",
-      { class: "mod-body" },
-      el(
-        "div",
-        { class: "insp-date-line" },
-        el("p", { class: "insp-date", text: longFmt(s.sel).slice(0, -5) }),
-        // Đỏ chỉ khi ngày đã qua còn việc chưa xong (quá hạn thật); ngày đã qua trống chỉ nhạt đi.
-        el("div", {
-          class: "insp-rel" + (off < 0 ? (fullDayList.some((it) => !it.done) ? " past ov" : " past") : ""),
-          text: rel,
-        }),
-      ),
-      el("p", { class: "insp-meta", text: s.sel.slice(0, 4) + " · Ngày thứ " + dayOfYear(s.sel) + " · Tuần ISO " + isoWeek(s.sel) }),
-      form,
-      ovToday.length
-        ? el(
-            "button",
-            {
-              type: "button",
-              class: "ov-summary",
-              onclick: () => {
-                document.getElementById("pillOverdue")?.click();
-              },
-            },
-            warnIcon(14),
-            el("span", { text: ovToday.length + " việc đã quá giờ" }),
-            el("span", { class: "ov-summary-go", text: "Xem ở Quá hạn" }),
-          )
-        : null,
-      dayList.length
-        ? el(
-            "ul",
-            { class: "dlist", "data-where": "day" },
-            dayList.map((it) => renderDenseRow(ctx, it, "day", false, s.sel)),
-          )
-        : ovToday.length
-          ? null
-          : el("div", { class: "empty-box", "data-where": "day", tabindex: "-1", text: "Chưa có deadline trong ngày này." }),
-    ),
-  );
+  $("dayDlgTitle").textContent = longFmt(s.sel);
+  const relative = $("dayDlgRel");
+  relative.textContent = rel;
+  relative.className = "insp-rel" + (off < 0 ? (dayList.some((it) => !it.done) ? " past ov" : " past") : "");
+  const list = $("dayDlgList");
+  list.replaceChildren(...dayList.map((it) => renderDenseRow(ctx, it, "day", false, s.sel)));
+  list.hidden = !dayList.length;
+  $("dayDlgEmpty").hidden = !!dayList.length;
+  $("dayDlgFormHost").replaceChildren(...(form ? [form] : []));
+}
 
-  const body = mod.querySelector<HTMLElement>(".mod-body");
-  if (body) {
-    const syncMore = () => body.classList.toggle("more-below", body.scrollHeight - body.scrollTop - body.clientHeight > 4);
-    body.addEventListener("scroll", syncMore, { passive: true });
-    syncMore();
-  }
+export function openDayDetail(ctx: UiContext, date: string): void {
+  ctx.ctrl.select(date, false);
+  const dialog = $<HTMLDialogElement>("dayDetailDialog");
+  if (!dialog.open) dialog.showModal();
 }
 
 export function renderRangeModule(ctx: UiContext): void {
   const s = ctx.ctrl.getState();
   const r = ctx.ctrl.range();
   const mod = $("rangeModule");
+  mod.hidden = !r && !s.rangeMode;
+  if (mod.hidden) return;
 
   let rangeContent: HTMLElement;
   if (r) {

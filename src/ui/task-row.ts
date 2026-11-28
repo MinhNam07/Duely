@@ -12,7 +12,7 @@ import {
 } from "../../shared/logic";
 import type { DeadlineBadge, DeadlineItem, Priority, RecurrenceRule, Subtask } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
-import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
+import { $, chevronIcon, el, isMobile, svgIcon, warnIcon } from "./dom";
 import { sentence } from "./state";
 import type { AddDraft, UiContext } from "./ui-context";
 
@@ -52,10 +52,11 @@ export function createErrorState(draft: AddDraft, node: HTMLElement) {
 export function createChecklist(draft: AddDraft, id: string, onError: (message: string) => void, undoEnabled = false): HTMLElement {
   const rows = draft.steps;
   const rowsNode = el("div", { class: "insp-checklist-rows" });
-  const more = el("button", { type: "button", class: "micro insp-checklist-more", onclick: () => addRow() }, svgIcon("plus", 12), "Thêm");
+  const more = el("button", { type: "button", class: "micro insp-checklist-more", onclick: () => addRow() }, svgIcon("plus", 12), "Thêm bước");
+  const capacity = el("span", { id: id + "Capacity", class: "insp-checklist-capacity", text: "Checklist tối đa 20 dòng.", hidden: true });
   const status = undoEnabled ? el("span", { class: "sr-only", role: "status" }) : null;
   const undoReason = undoEnabled ? el("span", { id: id + "UndoReason", class: "sr-only", text: "Xóa nội dung một dòng trước khi hoàn tác; checklist tối đa 20 dòng." }) : null;
-  const undo = undoEnabled ? el("button", { type: "button", class: "micro", text: "Hoàn tác", onclick: () => {
+  const undo = undoEnabled ? el("button", { type: "button", class: "micro insp-checklist-undo", text: "Hoàn tác", onclick: () => {
     const removed = checklistUndo.get(rows);
     if (!removed) return;
     let index = Math.min(removed.index, rows.length);
@@ -93,6 +94,9 @@ export function createChecklist(draft: AddDraft, id: string, onError: (message: 
   };
   const renderRows = () => {
     more.disabled = rows.length >= 20;
+    capacity.hidden = !more.disabled;
+    if (more.disabled) more.setAttribute("aria-describedby", id + "Capacity");
+    else more.removeAttribute("aria-describedby");
     syncUndo();
     rowsNode.replaceChildren(...rows.map((value, index) => {
       const input = el("input", {
@@ -144,7 +148,7 @@ export function createChecklist(draft: AddDraft, id: string, onError: (message: 
           focusRow(target);
         },
       });
-      return el("div", { class: "insp-checklist-row" }, el("span", { class: "insp-checklist-bullet", "aria-hidden": "true" }), input,
+      return el("div", { class: "insp-checklist-row" }, input,
         el("button", { type: "button", class: "micro del", text: "Xóa", "aria-label": "Xóa bước " + (index + 1), onclick: () => {
           if (undoEnabled && rows[index].trim()) {
             checklistUndo.set(rows, { index, value: rows[index] });
@@ -157,28 +161,26 @@ export function createChecklist(draft: AddDraft, id: string, onError: (message: 
         } }));
     }));
   };
-  const box = el("div", { id, role: "group", "aria-label": "Các bước", class: "insp-checklist-box", hidden: !draft.stepsOpen }, rowsNode,
-    el("div", { class: "insp-checklist-actions" }, more, undo, undoReason, status));
+  const body = el("div", { id, role: "group", "aria-label": "Các bước", hidden: !draft.stepsOpen }, rowsNode,
+    el("div", { class: "insp-checklist-actions" }, more, undo, undoReason, status, capacity));
   const toggle: HTMLButtonElement = el("button", { type: "button", class: "micro steps-toggle", "aria-expanded": String(draft.stepsOpen),
-    "aria-controls": id, text: draft.stepsOpen ? "− Các bước" : "+ Các bước", onclick: () => {
+    "aria-controls": id, onclick: () => {
       draft.stepsOpen = !draft.stepsOpen;
-      box.hidden = !draft.stepsOpen;
+      body.hidden = !draft.stepsOpen;
+      editor.classList.toggle("insp-checklist-box", draft.stepsOpen);
       toggle.setAttribute("aria-expanded", String(draft.stepsOpen));
-      toggle.textContent = draft.stepsOpen ? "− Các bước" : "+ Các bước";
       if (draft.stepsOpen) { if (!rows.length) addRow(); else focusRow(0); }
-    } });
+    } }, "Checklist", chevronIcon(12));
+  const editor = el("div", { class: "checklist-editor full" + (draft.stepsOpen ? " insp-checklist-box" : "") }, toggle, body);
   renderRows();
-  return el("div", { class: "checklist-editor full" }, toggle, box);
+  return editor;
 }
 
 export function createTagField(ctx: UiContext, id: string, quick = false) {
-  const draft = ctx.drafts.addDraft;
-  const input: HTMLInputElement = el("input", { id, type: "text", list: "tagList", autocomplete: "off", value: draft.tag,
-    placeholder: "vd: công-việc", oninput: () => { draft.tag = input.value; } });
-  const chips = el("div");
-  const refresh = () => chips.replaceChildren(tagChips(ctx, draft, input, { fromQuickAdd: quick }));
+  const chips = el("div", { id });
+  const refresh = () => chips.replaceChildren(tagChips(ctx, ctx.drafts.addDraft, undefined, { fromQuickAdd: quick }));
   refresh();
-  return { field: el("div", { class: "cf-fld full" }, el("label", { for: id, text: "Nhãn" }), input, chips), input, refresh };
+  return { field: el("div", { class: "cf-fld full" }, el("span", { class: "create-tag-label", text: "Nhãn" }), chips), refresh };
 }
 
 export function recurrenceSelect(value: RecurrenceRule | null, onChange: (value: RecurrenceRule | null) => void, id?: string): HTMLSelectElement {
@@ -541,13 +543,9 @@ export function renderDenseRow(
                   text: dateText,
                   onclick: () => {
                     if (isMobile()) ctx.drafts.mobTab = "cal";
-                    ctx.actions.revealPanel("detail");
                     ctx.ctrl.gotoDate(it.date);
-                    if (isMobile()) {
-                      requestAnimationFrame(() =>
-                        $("inspectorModule").scrollIntoView({ behavior: "smooth", block: "start" }),
-                      );
-                    }
+                    const dialog = $<HTMLDialogElement>("dayDetailDialog");
+                    if (!dialog.open) dialog.showModal();
                   },
                 })
               : it.startDate
@@ -571,11 +569,11 @@ export function renderDenseRow(
               ? el("button", {
                   type: "button",
                   class: "micro",
-                  title: "Dời sang mai (M)",
-                  "aria-label": "Dời sang mai: " + it.title,
+                  title: "Dời thêm 1 ngày (M)",
+                  "aria-label": "Dời thêm 1 ngày: " + it.title,
                   "aria-keyshortcuts": "M",
-                  text: "Mai",
-                  onclick: () => ctx.ctrl.rescheduleItem(it.id, "tomorrow"),
+                  text: "+1 ngày",
+                  onclick: () => ctx.ctrl.rescheduleItem(it.id, "plus1"),
                 })
               : null,
             !it.done
