@@ -20,7 +20,7 @@ import {
 import type { AgendaFilter, Priority } from "../../shared/types";
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
-import { checklistEditor, recurrenceSelect, renderDenseRow, tagChips } from "./task-row";
+import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect, renderDenseRow, tagChips } from "./task-row";
 import type { UiContext } from "./ui-context";
 
 export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate: () => string): () => void {
@@ -32,7 +32,7 @@ export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate:
       [parsed.matched.dateText, parsed.date && fmtDM(parsed.date), "Ngày"],
       [parsed.matched.timeText, parsed.time, "Giờ"],
       [parsed.matched.tagText, parsed.tag, "Nhãn"],
-      [parsed.matched.urgentText, parsed.urgent ? "Gấp" : undefined, "Mức"],
+      [parsed.matched.urgentText, parsed.urgent ? "Gấp" : undefined, "Ưu tiên"],
       [parsed.matched.recurrenceText, parsed.recurrence && RECURRENCE_LABELS[parsed.recurrence], "🔄 Lặp"],
     ];
     hints.replaceChildren(...entries.flatMap(([token, value, label]) => token && value ? [el("button", {
@@ -202,36 +202,24 @@ export function renderInspector(ctx: UiContext): void {
   let form: HTMLFormElement | null = null;
   if (!s.readonly) {
     const addDraft = ctx.drafts.addDraft;
-    const tagInp = el("input", {
-      type: "text",
-      id: "inspAddTag",
-      list: "tagList",
-      placeholder: "vd: công-việc",
-      value: addDraft.tag,
-      oninput: (e: Event) => {
-        addDraft.tag = (e.target as HTMLInputElement).value;
-      },
-    });
     const inspErr = el("p", { class: "cf-err full", role: "alert", hidden: true });
-    const clearInspErr = () => {
-      inspErr.hidden = true;
-      inspErr.textContent = "";
-    };
+    const error = createErrorState(addDraft, inspErr);
     const inspTimeBox = buildTimeBox({
       id: "inspAddTime",
       value: addDraft.time,
       onChange: (v) => {
         addDraft.time = v;
       },
-      onClearErr: clearInspErr,
+      onClearErr: () => error.clear("time"),
     });
+    setTimeInvalid(inspTimeBox.input, addDraft.error?.field === "time");
     const draftEmpty = () =>
       !addDraft.title.trim() &&
-      !addDraft.startDate &&
+      !addDraft.date && !addDraft.startDate &&
       !addDraft.time &&
       !addDraft.tag.trim() &&
       !addDraft.recurrence &&
-      !addDraft.subtasks.length &&
+      !addDraft.stepsOpen && !addDraft.steps.length && !addDraft.error &&
       addDraft.priority !== "urgent";
 
     form = el(
@@ -271,33 +259,31 @@ export function renderInspector(ctx: UiContext): void {
           const pt = parseTypedTime(addDraft.time);
           if (!pt.ok) {
             setTimeInvalid(inspTimeBox.input, true);
-            inspErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
-            inspErr.hidden = false;
-            ctx.ctrl.say("Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)", true);
+            error.show("time", "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)");
             inspTimeBox.input.focus();
             return;
           }
           const parsed = parseQuickAdd(addDraft.title, s.T, ctx.ctrl.getTags());
-          const date = parsed.date || s.sel;
+          const date = parsed.date || addDraft.date || s.sel;
           if (addDraft.startDate && addDraft.startDate > date) {
-            inspErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
-            inspErr.hidden = false;
-            ctx.ctrl.say(inspErr.textContent, true);
+            error.show("date", "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.");
             return;
           }
-          const ok = ctx.ctrl.addItem(
-            {
-              title: parsed.cleanTitle,
-              startDate: addDraft.startDate || null,
-              time: pt.value || parsed.time || null,
-              priority: addDraft.priority === "urgent" || parsed.urgent ? "urgent" : "normal",
-              tag: addDraft.tag || parsed.tag || "",
-              recurrence: addDraft.recurrence || parsed.recurrence || null,
-              subtasks: addDraft.subtasks,
-            },
-            date,
-            "day",
-          );
+          const pending = collectSteps(addDraft);
+          if (pending.error) {
+            error.show("checklist", pending.error);
+            return;
+          }
+          const payload = {
+            title: parsed.cleanTitle,
+            startDate: addDraft.startDate || null,
+            time: pt.value || parsed.time || null,
+            priority: (addDraft.priority === "urgent" || parsed.urgent ? "urgent" : "normal") as Priority,
+            tag: addDraft.tag || parsed.tag || "",
+            recurrence: addDraft.recurrence || parsed.recurrence || null,
+            subtasks: pending.steps,
+          };
+          const ok = ctx.ctrl.addItem(payload, date, "day");
           if (ok) {
             ctx.resetAddDraft();
             // Thêm xong: thu form lại để thấy ngay việc vừa thêm, làm nổi dòng mới trong giây lát
@@ -318,13 +304,13 @@ export function renderInspector(ctx: UiContext): void {
                 setTimeout(() => row.classList.remove("just-added"), 1600);
               }
             }
-          }
+          } else error.show("title", ctx.drafts.lastStatusMsg || "Không thêm được deadline.");
         },
       },
       el(
         "div",
         { class: "cf-fld full cf-title" },
-        el("label", { for: "inspAddTitle", text: "Thêm vào " + fmtDM(s.sel) }),
+        el("label", { for: "inspAddTitle", text: "Thêm vào " + fmtDM(addDraft.date || s.sel) }),
         el("input", {
           type: "text",
           id: "inspAddTitle",
@@ -334,6 +320,7 @@ export function renderInspector(ctx: UiContext): void {
           oninput: (e: Event) => {
             const inp = e.target as HTMLInputElement;
             addDraft.title = inp.value;
+            error.clear("title");
             const f = inp.form;
             if (f && !f.classList.contains("open") && inp.value.trim()) {
               ctx.drafts.inspAddOpen = true;
@@ -354,7 +341,7 @@ export function renderInspector(ctx: UiContext): void {
       el(
         "div",
         { class: "cf-fld" },
-        el("label", { for: "inspAddPri", text: "Mức" }),
+        el("label", { for: "inspAddPri", text: "Ưu tiên" }),
         el(
           "select",
           {
@@ -375,25 +362,25 @@ export function renderInspector(ctx: UiContext): void {
         el("input", {
           type: "date",
           id: "inspAddStart",
-          max: s.sel,
+          max: addDraft.date || s.sel,
           value: addDraft.startDate,
           oninput: (e: Event) => {
             addDraft.startDate = (e.target as HTMLInputElement).value;
-            clearInspErr();
+            error.clear("date");
           },
         }),
       ),
       el("div", { class: "cf-fld" }, el("label", { for: "inspRecurrence", text: "Lặp lại" }), recurrenceSelect(addDraft.recurrence, value => { addDraft.recurrence = value; }, "inspRecurrence")),
-      el("div", { class: "cf-fld full insp-tag" }, el("label", { for: "inspAddTag", text: "Nhãn" }), tagInp),
-      el("div", { class: "full" }, tagChips(ctx, addDraft, tagInp)),
-      checklistEditor(addDraft.subtasks),
+      createTagField(ctx, "inspAddTag").field,
+      createChecklist(addDraft, "inspSteps", msg => msg ? error.show("checklist", msg) : error.clear("checklist"), true),
       inspErr,
       el(
         "div",
         { class: "full" },
-        el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm deadline"),
+        el("button", { type: "submit", class: "cbtn cbtn-pri", "aria-keyshortcuts": "Control+Enter Meta+Enter", style: "width:100%;" }, svgIcon("plus", 14), "Thêm deadline"),
       ),
     );
+    bindCreateShortcut(form);
     const titleInput = form.querySelector<HTMLInputElement>("#inspAddTitle");
     if (titleInput) quickAddHints(titleInput, ctx, () => ctx.ctrl.getState().T);
   }
@@ -402,7 +389,7 @@ export function renderInspector(ctx: UiContext): void {
     el(
       "div",
       { class: "mod-head" },
-      el("h2", { text: "Chi tiết ngày" }),
+      el("h2", { id: "inspectorHeading", tabindex: "-1", text: "Chi tiết ngày" }),
       el("span", { class: "c-more", text: fullDayList.length + " việc" }),
       !s.readonly
         ? el(
@@ -413,7 +400,7 @@ export function renderInspector(ctx: UiContext): void {
               onclick: () => ctx.actions.openQuickAdd(),
             },
             svgIcon("plus", 14),
-            "Thêm vào " + fmtDM(s.sel),
+            "Thêm vào " + fmtDM(ctx.drafts.addDraft.date || s.sel),
           )
         : null,
     ),
@@ -594,7 +581,7 @@ export function renderRangeModule(ctx: UiContext): void {
         el(
           "div",
           { class: "cf-fld" },
-          el("label", { for: "rcPri", text: "Mức" }),
+          el("label", { for: "rcPri", text: "Ưu tiên" }),
           el(
             "select",
             {
@@ -614,9 +601,10 @@ export function renderRangeModule(ctx: UiContext): void {
         el(
           "div",
           { class: "full" },
-          el("button", { type: "submit", class: "cbtn cbtn-pri", style: "width:100%;" }, svgIcon("plus", 14), "Thêm vào khoảng"),
+          el("button", { type: "submit", class: "cbtn cbtn-pri", "aria-keyshortcuts": "Control+Enter Meta+Enter", style: "width:100%;" }, svgIcon("plus", 14), "Thêm vào khoảng"),
         ),
       );
+      bindCreateShortcut(rangeForm);
     }
 
     rangeContent = el(
@@ -642,7 +630,7 @@ export function renderRangeModule(ctx: UiContext): void {
   } else {
     rangeContent = el("div", {
       class: "empty-box",
-      text: "Kéo chuột qua các ô lịch để đếm nhanh số ngày, số tuần và đặt deadline theo khoảng.",
+      text: s.rangeMode ? "Chọn ngày đầu, rồi chọn ngày cuối." : "Bật Đếm khoảng hoặc kéo qua các ngày trên lịch.",
     });
   }
 

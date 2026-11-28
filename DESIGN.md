@@ -1,5 +1,5 @@
 ---
-name: Lịch Deadline
+name: Duely
 description: Lịch theo dõi deadline cá nhân theo hướng Điều Phối · Calm Workspace, font sans hệ thống tabular-nums, Bento 3 cột, dải mật độ 12 tháng, chạy offline như PWA.
 colors:
   bg: "#F7F7F5"
@@ -13,6 +13,8 @@ colors:
   blue-wash: "#EEF6FF"
   blue-bd: "#CFE4FA"
   today: "#C7433D"
+  item-today: "#FCF3EF"
+  today-bd: "#EBCBC0"
   overdue: "#B83A35"
   overdue-wash: "#FDF2F2"
   overdue-bd: "#F2B8B5"
@@ -119,13 +121,15 @@ components:
     padding: "6px 8px"
 ---
 
-# Design System: Lịch Deadline
+# Design System: Duely
 
 ## Overview
 
+Duely dùng Vite + TypeScript, lưu trên thiết bị bằng IndexedDB; đồng bộ tùy chọn qua Vercel và Turso. Chỉ báo trên thanh lệnh phân biệt thay đổi chờ gửi và phản hồi của máy chủ.
+
 **Creative North Star: "Điều Phối · Calm Workspace"**
 
-Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5`, thẻ trắng `#FFFFFF`, viền hairline `rgba(55, 53, 47, 0.09)` và bo góc theo thang (`12px` / `8px` / `6px`). Hệ thống tổ chức theo Bento 3 cột từ `1200px` (Quá hạn & Danh sách việc | Lịch tháng | Chi tiết ngày & Đếm khoảng/Chia sẻ) kết hợp dải mật độ 12 tháng (`T1`–`T12`) bên dưới, giúp chủ lịch nhìn ra ngày hôm nay, việc quá hạn và nhịp tải cả năm trong một khung nhìn.
+Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5`, thẻ trắng `#FFFFFF`, viền hairline `rgba(55, 53, 47, 0.09)` và bo góc theo thang (`12px` / `8px` / `6px`). Hệ thống tổ chức theo Bento 3 cột từ `1440px` (Quá hạn & Danh sách việc | Lịch tháng | Chi tiết ngày & Đếm khoảng/Chia sẻ) kết hợp dải mật độ 12 tháng (`T1`–`T12`) bên dưới, giúp chủ lịch nhìn ra ngày hôm nay, việc quá hạn và nhịp tải cả năm trong một khung nhìn.
 
 **Key Characteristics:**
 - Nền ấm dịu `#F7F7F5`, thẻ trắng `#FFFFFF`, đường viền mảnh `rgba(55, 53, 47, 0.09)`, hạn chế đổ bóng (chỉ dùng bóng nhẹ cho toast trạng thái và các popover/hộp thoại nổi: chọn tháng/năm, đồng hồ 24h, quản lý nhãn).
@@ -144,7 +148,7 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
 
 ### Semantic Status
 - **Xanh điều phối** (`#1F6FC5`, nền `#EEF6FF`, viền `#CFE4FA`, nền đặc `--solid-blue`: `#1F6FC5` / hover `#1A5FAA`): ngày đang chọn, khoảng ngày, focus ring, nút CTA chính (`+ Deadline`, `Mới`, `Lưu`, `Gộp`).
-- **Đỏ hôm nay** (`#C7433D`, nền đặc `--solid-today`: `#C7433D`): viên tròn số ngày hôm nay trên lưới và chấm chỉ báo tháng hiện tại trên dải 12 tháng.
+- **Đỏ hôm nay** (`#C7433D`, nền đặc `--solid-today`: `#C7433D`): dòng việc hôm nay dùng nền `--item-today` (`#FCF3EF` / tối `#302522`) và viền `--today-bd` (`#EBCBC0` / tối `#63463C`); viên tròn số ngày hôm nay trên lưới và chấm chỉ báo tháng hiện tại trên dải 12 tháng.
 - **Đỏ quá hạn** (`#B83A35`, nền `#FDF2F2`, viền `#F2B8B5`, nền đặc `--solid-ov`: `#B83A35` / hover `#9E2F2A`): thẻ cảnh báo quá hạn, viền nút `Lên lại kế hoạch` (nút nền trắng, chữ thường, không báo động), badge `!N`, dòng quá hạn, banner lỗi. Quá hạn giữ độ nổi bật rõ ràng ("ồn ào") để không bị bỏ sót.
 - **Hổ phách Gấp** (`#A65A0B`, nền `#FDF6EC`, viền `#F1DDBF`): nhãn `Gấp` cho deadline ưu tiên cao chưa hoàn thành, cảnh báo sao lưu quá hạn (`.stale`), và cảnh báo link chia sẻ.
 - **Xanh ngọc Hoàn thành** (`#0D6E60`, nền `#ECF7F3`): chỉ số `Đã xong` và dấu tích hoàn thành.
@@ -163,7 +167,7 @@ Kích hoạt theo `prefers-color-scheme: dark` (trừ khi chọn Sáng) hoặc `
 
 ### Hierarchy & Scale
 Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-base` (`14px`), `--fs-md` (`16px`), `--fs-lg` (`18px`), `--fs-xl` (`22px`).
-- **Display** (`--fs-xl` `22px`, `700`, `1.15`, `-0.015em` trên cả desktop và mobile): tiêu đề ứng dụng `Lịch Deadline` trên command bar.
+- **Display** (`--fs-xl` `22px`, `700`, `1.15`, `-0.015em` trên cả desktop và mobile): tiêu đề ứng dụng `Duely` trên command bar.
 - **Figure** (`--fs-xl` `22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); kết quả đếm khoảng và đồng hồ chọn giờ `--fs-lg` (`18px`).
 - **Dialog / Section Heading** (`--fs-md` `16px`, `650`): tiêu đề hộp thoại; các input/select trên mobile `< 960px` giữ `16px` (`--fs-md`) chống zoom iOS.
 - **Module Title** (`--fs-base` `14px`, `650`): tiêu đề các thẻ Bento, dải 12 tháng, ngày đang chọn ở Inspector.
@@ -173,16 +177,17 @@ Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-ba
 
 ## Layout
 
-- **Command bar trên cùng:** tiêu đề `Lịch Deadline` (trên mobile kèm nút `Hôm nay` và tìm kiếm), ô tìm kiếm toàn cục (`/`), popover `Công cụ` (`Đi tới ngày`, `Cài thành ứng dụng`, `Quản lý nhãn`, `Chia sẻ link chỉ xem`, `Sao lưu (xuất JSON)`, `Xuất ra app Lịch (.ics)`, `Nhập JSON`, `Xem trước bản chia sẻ`, chọn `Giao diện` Tự động/Sáng/Tối, thông tin sao lưu gần nhất), nút `+ Deadline`, và hàng telemetry pills (`Quá hạn N`, `7 ngày tới N`, `Đã xong N`).
-- **Màn hình rất rộng (`>= 1600px`, trang tối đa `1680px`; bố cục giống `1200–1599px`):** Bento 3 cột `320px minmax(0, 1fr) 320px`:
-  - Trái: Thẻ `Quá hạn` (ẩn khi không có) + `Danh sách việc` (`#agendaModule`, 3 bộ lọc `7 ngày tới`, `Chưa xong`, `Đã xong` + lọc nhãn + `Dọn đã xong`). Việc quá hạn chỉ nằm trong thẻ `Quá hạn`, không lặp lại trong `Danh sách việc`; pill `Quá hạn` trên command bar cuộn tới thẻ đó.
-  - Giữa: chuyển đổi `Tháng | Năm` (`.cal-view-seg`, phím `V`) ngay đầu thẻ; chế độ **Tháng** dùng lưới 7 cột (bắt đầu Chủ nhật), đầu thẻ có cụm điều hướng (`‹ T{prev}`, `Tháng X, YYYY ▾`, `T{next} ›`), chân lưới có chú giải nhãn bấm lọc nhanh và nút `Đếm khoảng`. Chế độ **Năm** (`#yearGrid`) thay thế lưới tháng và ẩn dải mật độ 12 tháng: hiển thị đầy đủ 12 tháng (`3` cột từ `960px`, `2` cột `600–959px`, `1` cột `< 600px`), mỗi ô ngày `.ycell` có số ngày, chấm màu trạng thái/dải (`.ydot.span`), nền khoảng chọn xuyên tháng khi kéo chuột hoặc `Shift + click`, và bấm tiêu đề tháng để nhảy thẳng về tháng đó. Việc kéo dài nhiều ngày (`startDate → date`) trên lưới tháng có tag `BĐ` / `X/Y` / `Hạn` và viền nét đứt `.is-span-mid` ở các ngày giữa.
-  - Phải: `Chi tiết ngày` (form thêm nhanh hỗ trợ thêm ngày `Bắt đầu` tùy chọn + danh sách việc trong ngày kèm chip `Ngày X/Y · BĐ → Hạn`) + `Đếm khoảng & chia sẻ` (khi có khoảng chọn, hiện `#rangeCreateForm` đặt deadline cho khoảng đó theo dạng `1 việc kéo dài` hoặc `Mỗi ngày 1 việc`, tối đa 60 ngày). Form thêm nhanh thu gọn còn một ô `Thêm vào DD/MM` (Enter để thêm); `Giờ` / `Mức` / `Nhãn` / nút `Thêm deadline` chỉ mở ra khi form được focus hoặc đã có nháp, thu lại khi focus rời đi mà chưa nhập gì.
+- **Command bar trên cùng:** tiêu đề `Duely`, chỉ báo đồng bộ, tìm kiếm toàn cục (`/`), nút `+ Deadline` và telemetry (`Quá hạn N`, `7 ngày tới N`, `Đã xong N`). Menu `Công cụ` tách `Đồng bộ ngay` khỏi nhóm `Sao lưu thủ công` (`Xuất JSON` / `Nhập JSON`); cùng menu có đi tới ngày, quản lý nhãn, chia sẻ, xuất `.ics` và cài đặt giao diện.
+- **Desktop (`≥1440px`, trang tối đa `1680px`):** Bento `260px minmax(0, 1fr) 260px`. Cột trái thu/mở được; nút mở nêu số việc quá hạn.
+  - Trái: Thẻ `Quá hạn` (ẩn khi không có) + `Danh sách việc` (`#agendaModule`, 3 bộ lọc `7 ngày tới`, `Chưa xong`, `Đã xong` + lọc nhãn + `Dọn đã xong`). Danh sách luôn hiện đầy đủ kết quả theo bộ lọc, kể cả khi chọn Hôm nay; việc quá hạn ở thẻ `Quá hạn` riêng, pill `Quá hạn` trên command bar cuộn tới thẻ đó.
+  - Giữa: chuyển đổi `Tháng | Năm` (`.cal-view-seg`, phím `V`) ngay đầu thẻ; chế độ **Tháng** dùng lưới 7 cột (bắt đầu Thứ Hai, T2…CN), đầu thẻ có cụm điều hướng (`‹ T{prev}`, `Tháng X, YYYY ▾`, `T{next} ›`), chân lưới có chú giải nhãn bấm lọc nhanh ; nút `Đếm khoảng` nằm ở module khoảng ngày. Chế độ **Năm** (`#yearGrid`) thay thế lưới tháng và ẩn dải mật độ 12 tháng: hiển thị đầy đủ 12 tháng (`3` cột từ `960px`, `2` cột `600–959px`, `1` cột `< 600px`), mỗi ô ngày `.ycell` có số ngày, chấm màu trạng thái/dải (`.ydot.span`), nền khoảng chọn xuyên tháng khi kéo chuột hoặc `Shift + click`, và bấm tiêu đề tháng để nhảy thẳng về tháng đó. Việc kéo dài nhiều ngày (`startDate → date`) trên lưới tháng có tag `BĐ` / `X/Y` / `Hạn` và viền nét đứt `.is-span-mid` ở các ngày giữa.
+  - Phải: `Chi tiết ngày` (form thêm nhanh hỗ trợ thêm ngày `Bắt đầu` tùy chọn + danh sách việc trong ngày kèm chip `Ngày X/Y · BĐ → Hạn`) + `Đếm khoảng & chia sẻ` (khi có khoảng chọn, hiện `#rangeCreateForm` đặt deadline cho khoảng đó theo dạng `1 việc kéo dài` hoặc `Mỗi ngày 1 việc`, tối đa 60 ngày). Form thêm nhanh thu gọn còn một ô `Thêm vào DD/MM` (Enter để thêm); `Giờ` / `Ưu tiên` / `Nhãn` / nút `Thêm deadline` chỉ mở ra khi form được focus hoặc đã có nháp, thu lại khi focus rời đi mà chưa nhập gì.
   - Dưới cùng: dải mật độ 12 tháng (`T1`–`T12`) dạng lưới 12 cột + dòng gợi ý 4 phím chính (`#kbdHint`) kèm nút `Xem tất cả phím tắt và mẹo ?` mở hộp `Phím tắt & mẹo` (`#helpDialog`, phím `?`, cũng có trong `Công cụ` và thẻ Công cụ mobile (`Phím tắt & mẹo`); mobile chỉ hiện phần mẹo). Thông báo và nút `Hoàn tác` (kèm `Ctrl/⌘ Z`) hiện thành toast nổi giữa đáy màn hình ở mọi kích thước, có nút `×`. Mọi thao tác sửa dữ liệu đều hoàn tác được (một mức): thao tác nhẹ (thêm, xong/mở lại, sửa, dời) có toast Hoàn tác tự ẩn sau 8 giây, `Ctrl/⌘ Z` vẫn dùng được; thao tác nặng (xóa, nhập, lên lại kế hoạch, dọn đã xong) giữ toast tới khi xử lý; toast thường tự ẩn sau 4 giây. Liên kết ẩn `Tới lịch` là điểm Tab đầu tiên, đưa focus thẳng vào ô ngày đang chọn. App vẽ lại nền (60 giây, quay lại cửa sổ, tab khác đổi dữ liệu) giữ nguyên phần tử đang focus.
-- **Laptop (`1200px – 1599px`, trang tối đa `1380px`):** cùng Bento 3 cột `320px minmax(0, 1fr) 320px` như màn rất rộng. Cột trái là Quá hạn + Danh sách việc, cột phải là Chi tiết ngày + Đếm khoảng.
-- **Tablet ngang (`960px – 1199px`):** `320px minmax(0, 1fr)`, `grid-template-areas: "left cal" "left right"`; Chi tiết ngày và Đếm khoảng xếp ngang dưới lịch vì không đủ chỗ cho cột thứ ba.
-- **Ô lịch hẹp (container query `cell`):** `< 150px` ẩn chữ `Gấp` (vẫn thấy qua viền trái hổ phách); `< 128px` ẩn thêm giờ (giờ đầy đủ ở Chi tiết ngày). Ô `~143px` ở laptop `1440px` vẫn thấy giờ.
-- **Thao tác trên dòng việc (desktop):** `Mai` / `+1 tuần` / `Sửa` / `Xóa` luôn hiện dạng chữ nhạt không viền (viền và nền chỉ hiện khi rê chuột hoặc focus); `Xóa` đẩy sang mép phải để khó bấm nhầm.
+- **Laptop và tablet ngang (`960–1439px`):** Cột trái `280px`, hai tab `Danh sách việc` (gồm Quá hạn) và `Chi tiết ngày`. Bấm ngày để mở chi tiết; chọn khoảng giữ nguyên tab. `Đếm khoảng & chia sẻ` ở dưới lịch.
+- **Ô lịch hẹp (container query `cell`):** `< 150px` ẩn chữ `Gấp`; `< 128px` ẩn thêm giờ (giờ đầy đủ ở Chi tiết ngày). Lưới chia đều bảy cột, khe 1px, ô desktop cao tối thiểu 112px. Đo trong WebKit ở viewport 1440px: ô rộng 121,1px khi hai rail mở, 160,6px khi thu cột trái.
+- **Form tạo việc:** Inspector và Quick-Add dùng chung nháp, ô nhãn tự do và checklist. `+ Các bước` đóng mặc định, mở với một dòng; `Ctrl/⌘+Enter` gửi form. Form sửa việc giữ bộ nhập bước một dòng riêng.
+- Trong Chi tiết ngày trên desktop, có thể hoàn tác một lần dòng checklist có nội dung vừa xóa; khi đủ 20 dòng, Hoàn tác dùng một dòng trống, hoặc yêu cầu xóa nội dung một dòng trước nếu không có dòng trống.
+- **Thao tác trên dòng việc (desktop):** `Mai` / `+1 tuần` / `Sửa` / `Xóa` hiện khi rê chuột hoặc có focus trong dòng; bàn phím vẫn Tab tới được; `Xóa` đẩy sang mép phải để khó bấm nhầm.
 - **Mobile (`< 960px`):**
   - Ẩn form thêm trực tiếp ở Inspector, hiện nút `+ Thêm vào DD/MM` mở **Quick-Add bottom sheet** (`dialog.qa-sheet`, hàng nút `.qa-actions` dính đáy với `--kb-inset` theo `visualViewport`).
   - **Bottom dock 4 nút** cố định đáy màn hình: `Lịch` | `Việc` (kèm badge số việc cần làm, đỏ khi có quá hạn) | `+ Mới` | `Công cụ` (chỉ còn 3 nút khi ở chế độ chỉ xem). Tab mobile luôn mở ở `Lịch` khi tải trang (không lưu trạng thái tab).

@@ -48,7 +48,8 @@
   --cell-other: #FCFCFB;
   --item-bg: #FAFAF9;
   --item-hover: #F4F4F2;
-  --item-today: #F5F9FF;
+  --item-today: #FCF3EF;
+  --today-bd: #EBCBC0;
   --item-urg: #FEF9F2;
   --chk-bd: #8E8D88;
   --scroll: #D3D1CB;
@@ -70,7 +71,7 @@
     --solid-blue: #2A6FBD; --solid-blue-hover: #2363A9; --solid-ov: #B83A35; --solid-ov-hover: #C9463F; --solid-today: #C7433D;
     --inv-bg: #E6E4DF; --inv-fg: #191918;
     --edge-mid: rgba(255, 255, 255, 0.2); --edge-strong: rgba(255, 255, 255, 0.13);
-    --cell-hover: #252523; --cell-other: #1D1D1C; --item-bg: #262624; --item-hover: #2C2C2A; --item-today: #1C2633; --item-urg: #2E2619;
+    --cell-hover: #252523; --cell-other: #1D1D1C; --item-bg: #262624; --item-hover: #2C2C2A; --item-today: #302522; --today-bd: #63463C; --item-urg: #2E2619;
     --chk-bd: #77756F; --scroll: #45443F; --backdrop: rgba(0, 0, 0, 0.6);
     --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
@@ -86,7 +87,7 @@
   --solid-blue: #2A6FBD; --solid-blue-hover: #2363A9; --solid-ov: #B83A35; --solid-ov-hover: #C9463F; --solid-today: #C7433D;
   --inv-bg: #E6E4DF; --inv-fg: #191918;
   --edge-mid: rgba(255, 255, 255, 0.2); --edge-strong: rgba(255, 255, 255, 0.13);
-  --cell-hover: #252523; --cell-other: #1D1D1C; --item-bg: #262624; --item-hover: #2C2C2A; --item-today: #1C2633; --item-urg: #2E2619;
+  --cell-hover: #252523; --cell-other: #1D1D1C; --item-bg: #262624; --item-hover: #2C2C2A; --item-today: #302522; --today-bd: #63463C; --item-urg: #2E2619;
   --chk-bd: #77756F; --scroll: #45443F; --backdrop: rgba(0, 0, 0, 0.6);
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
@@ -142,7 +143,7 @@ svg { flex: none; }
 }
 
 .app {
-  max-width: 1380px;
+  max-width: 1680px;
   margin: 0 auto;
   padding: 16px 16px calc(28px + env(safe-area-inset-bottom));
 }
@@ -217,6 +218,9 @@ svg { flex: none; }
 }
 .cmd-clear:hover { background: var(--hover); }
 
+.sync-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 500 var(--fs-xs)/1.25 var(--sans); }
+.backup-group { display: grid; border-block: 1px solid var(--edge); padding-block: 4px; }
+.steps-toggle { margin-bottom: 4px; }
 .cmd-right { display: flex; align-items: center; gap: 8px; position: relative; }
 .cbtn {
   height: 34px;
@@ -453,16 +457,19 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 /* Bento layout */
 .bento {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr) 320px;
+  grid-template-columns: 260px minmax(0, 1fr) 260px;
   gap: 16px;
   align-items: start;
 }
-/* 3 cột chỉ khi đủ rộng để ô lịch còn đọc được (~140px/ô); trang được nới tới 1680px */
-@media (min-width: 1600px) {
-  .app { max-width: 1680px; }
+@media (min-width: 1440px) {
+  .bento.rail-collapsed { grid-template-columns: minmax(0, 1fr) 260px; }
   /* Chi tiết ngày không cuộn lồng bên trong; cả cột phải dài theo nội dung */
   #inspectorModule ul.dlist { max-height: none; overflow: visible; }
 }
+.list-panel { display: grid; gap: 16px; min-width: 0; }
+.rail-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; background: var(--hover); border-radius: var(--r-sm); }
+.rail-tabs button { padding: 8px 4px; border: 0; background: transparent; color: var(--muted); border-radius: var(--r-xs); font: 600 var(--fs-sm) var(--sans); cursor: pointer; }
+.rail-tabs button[aria-selected="true"] { color: var(--blue); background: var(--surface); }
 .rail { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 .mod {
@@ -1065,7 +1072,7 @@ li.ditem {
   transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 li.ditem:hover { background: var(--item-hover); }
-li.ditem.today { background: var(--item-today); border-color: var(--blue-bd); }
+li.ditem.today { background: var(--item-today); border-color: var(--today-bd); }
 li.ditem.urg { background: var(--item-urg); border-color: var(--urg-bd); }
 /* Vạch trái chỉ dành cho quá hạn (quyết định đã chốt), nên nó là tín hiệu duy nhất và nổi nhất */
 li.ditem.ov { background: var(--ov-wash); border-color: var(--ov-bd); border-left: 3.5px solid var(--ov); padding-left: 8px; }
@@ -1148,7 +1155,7 @@ li.ditem.done .dttl { text-decoration: line-through; color: var(--muted); font-w
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-li.ditem.today .dtm { border-color: var(--blue-bd); color: var(--blue); }
+li.ditem.today:not(.done):not(.ov):not(.urg) .dtm { border-color: var(--today-bd); color: var(--today); }
 li.ditem.ov .dtm { border-color: var(--ov-bd); color: var(--ov); }
 li.ditem.done .dtm { color: var(--muted); border-color: var(--grid); }
 .pill-urg {
@@ -1190,7 +1197,7 @@ li.ditem.done .dtm { color: var(--muted); border-color: var(--grid); }
   gap: 4px;
 }
 .dbadge.over { background: var(--ov-wash); color: var(--ov); border: 1px solid var(--ov-bd); }
-.dbadge.today { background: var(--blue-wash); color: var(--blue); border: 1px solid var(--blue-bd); }
+.dbadge.today { background: var(--item-today); color: var(--today); border: 1px solid var(--today-bd); }
 .dtag {
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -1241,8 +1248,9 @@ li.ditem.done .dtm { color: var(--muted); border-color: var(--grid); }
 .micro.del:hover { background: var(--ov-wash); color: var(--ov); border-color: var(--ov-bd); }
 li.ditem .micro { height: 24px; }
 
-/* Desktop: thao tác luôn hiện dạng chữ nhạt không viền; viền và nền chỉ hiện khi rê chuột hoặc focus. */
+/* Bàn phím vẫn tới được các nút trong dòng qua :focus-within. */
 @media (hover: hover) and (pointer: fine) and (min-width: 960px) {
+  li.ditem:not(:hover):not(:focus-within):not(.acts-open) .dacts { opacity: 0; pointer-events: none; }
   li.ditem .dacts { gap: 2px; margin-top: 4px; margin-left: -6px; }
   li.ditem .micro { padding: 0 6px; border-color: transparent; background: transparent; }
   li.ditem .micro:hover, li.ditem .micro:focus-visible { border-color: var(--edge); background: var(--hover); }
@@ -1255,7 +1263,7 @@ li.ditem .micro { height: 24px; }
 #inspectorModule .insp-date { font-size: 20px; font-weight: 650; line-height: 1.3; margin: 0; }
 #inspectorModule .insp-rel { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 #inspectorModule .insp-rel.past.ov { color: var(--ov); }
-#inspectorModule .insp-meta { font-size: var(--fs-xs); color: var(--muted); margin: 4px 0 12px; }
+#inspectorModule .insp-meta { font: 400 var(--fs-xs)/1.3 var(--sans); color: var(--faint-text); margin: 2px 0 8px; }
 
 .compact-form, .insp-add-form {
   display: grid;
@@ -1276,12 +1284,20 @@ li.ditem .micro { height: 24px; }
 #inspectorModule .insp-add-form .time-box { height: 38px; }
 #inspectorModule .insp-add-form .cf-fld .time-box input { width: 0; height: 100%; }
 #inspectorModule .insp-add-form .insp-tag { margin-top: 4px; }
+#inspectorModule .insp-add-form .insp-tag-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 #inspectorModule .insp-add-form .checklist-editor { margin-top: 4px; min-width: 0; }
 #inspectorModule .insp-add-form .checklist-editor > label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 #inspectorModule .insp-add-form .checklist-list:empty { display: none; }
-#inspectorModule .insp-add-form .checklist-add { min-width: 0; }
-#inspectorModule .insp-add-form .checklist-add input { width: 0; height: 38px; padding: 0 9px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: var(--fs-base) var(--sans); }
-#inspectorModule .insp-add-form .checklist-add button { flex: none; height: 38px; padding: 0 10px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-box { min-width: 0; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); }
+:is(.insp-add-form, .qa-form) .insp-checklist-box .checklist-list { margin: 0; padding: 4px 10px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-row + .insp-checklist-row, :is(.insp-add-form, .qa-form) .checklist-list:not(:empty) + .insp-checklist-rows .insp-checklist-row:first-child { border-top: 1px solid var(--edge); }
+:is(.insp-add-form, .qa-form) .insp-checklist-row:focus-within { outline: 2px solid var(--blue); outline-offset: -2px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-bullet { width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: 50%; background: transparent; }
+:is(.insp-add-form, .qa-form) .insp-checklist-row input { min-width: 0; width: 100%; border: 0; outline: 0; padding: 0; background: transparent; color: var(--ink); font: var(--fs-base) var(--sans); }
+:is(.insp-add-form, .qa-form) .insp-checklist-row input::placeholder { color: var(--faint-text); }
+:is(.insp-add-form, .qa-form) .insp-checklist-actions { border-top: 1px solid var(--edge); padding: 4px 8px; }
+:is(.insp-add-form, .qa-form) .insp-checklist-more { min-height: 28px; height: 28px; }
 #inspectorModule ul.dlist { gap: 6px; }
 @container (max-width: 250px) {
   #inspectorModule .insp-add-form { grid-template-columns: minmax(0, 1fr); }
@@ -1609,16 +1625,14 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 /* >= 1200px dùng Bento 3 cột gốc: Quá hạn + Danh sách việc | Lịch | Chi tiết ngày + Đếm khoảng.
    960px – 1199px: không đủ chỗ cho 3 cột, nên Chi tiết ngày + Đếm khoảng xuống dưới lịch. */
-@media (min-width: 960px) and (max-width: 1199.98px) {
+@media (min-width: 960px) and (max-width: 1439.98px) {
   .bento {
-    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-columns: 280px minmax(0, 1fr);
     grid-template-areas: "left cal" "left right";
   }
   .rail-left { grid-area: left; }
   .cal-center { grid-area: cal; }
-  .rail-right { grid-area: right; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
-  #inspectorModule { flex: 3 1 300px; }
-  #rangeModule { flex: 2 1 240px; }
+  .rail-right { grid-area: right; }
 }
 
 /* Mobile-only controls: hidden on desktop >= 960px */
@@ -1630,9 +1644,15 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   html { scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .app { padding: 10px 10px calc(120px + env(safe-area-inset-bottom)); }
   .cmdbar { gap: 10px; margin-bottom: 10px; padding: 0; }
+  .qa-form .insp-checklist-row, .qa-form .insp-checklist-row button, .qa-form .insp-checklist-more, .qa-form .steps-toggle { min-height: 44px; }
+  .qa-form .insp-checklist-row input { min-height: 44px; font-size: 16px; }
+  .sync-indicator { max-width: 104px; flex-wrap: wrap; }
   .cmd-main { order: 1; width: 100%; gap: 8px; }
   .app-title { flex: 1; min-width: 0; font-size: var(--fs-xl); overflow: hidden; text-overflow: ellipsis; }
-  .cmd-right { display: none; }
+  .sync-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font: 500 var(--fs-xs)/1.25 var(--sans); }
+.backup-group { display: grid; border-block: 1px solid var(--edge); padding-block: 4px; }
+.steps-toggle { margin-bottom: 4px; }
+.cmd-right { display: none; }
   #btnToday {
     display: inline-flex;
     align-items: center;
@@ -1686,14 +1706,14 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .rail-right { flex-direction: column; }
   #appRoot[data-mob="cal"] .rail-left,
   #appRoot[data-mob="cal"] .mstrip,
-  #appRoot[data-mob="cal"][data-range="0"] #rangeModule,
   #appRoot[data-mob="agenda"] .cal-center,
   #appRoot[data-mob="agenda"] .rail-right,
   #appRoot[data-mob="agenda"] .mstrip,
   #appRoot[data-mob="tools"] .cal-center,
   #appRoot[data-mob="tools"] .rail-left,
   #appRoot[data-mob="tools"] #inspectorModule { display: none; }
-  #appRoot[data-mob="cal"] #rangeModule { order: -1; }
+  #appRoot[data-mob="cal"][data-range="1"] #rangeModule { order: -1; }
+  #appRoot[data-mob="cal"][data-range="0"] #rangeModule .mod-body { display: none; }
   #appRoot[data-mob="tools"] #mobToolsCard { display: block; order: -1; }
   .mstrip { margin-top: 12px; }
 

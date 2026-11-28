@@ -18,6 +18,16 @@ import type { ControllerState } from "./state";
 import { $, chevronIcon, el, isMobile, setRefocus, svgIcon, warnIcon } from "./dom";
 import type { UiContext } from "./ui-context";
 
+function dayTitles(list: ReturnType<typeof sortDay>): string {
+  const titles: string[] = [];
+  for (const item of list) {
+    const text = item.title.trim();
+    if (text) titles.push(text);
+    if (titles.length === 3) break;
+  }
+  return titles.length ? ": " + titles.join(", ") : "";
+}
+
 export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, string] | null): void {
   const yg = $("yearGrid");
   yg.classList.toggle("is-range-mode", s.rangeMode);
@@ -64,11 +74,14 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
             tabindex: k === focusKey ? "0" : "-1",
             "aria-label":
               longFmt(k) +
-              (info.total ? ", " + info.total + " mục" : "") +
+              (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
-            onclick: (e: MouseEvent) => ctx.ctrl.select(k, e.shiftKey),
+            onclick: (e: MouseEvent) => {
+              if (!s.rangeMode && !e.shiftKey) ctx.actions.revealPanel("detail");
+              ctx.ctrl.select(k, e.shiftKey);
+            },
           },
           el("span", { class: "ynum", text: String(day) }),
           list.length
@@ -256,12 +269,15 @@ export function renderGrid(ctx: UiContext): void {
             tabindex: k === fKey ? "0" : "-1",
             "aria-label":
               longFmt(k) +
-              (info.total ? ", " + info.total + " mục" : "") +
+              (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : "") +
               (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
             "aria-pressed": k === s.sel || k === s.end ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
-            onclick: (e: MouseEvent) => ctx.ctrl.select(k, e.shiftKey),
+            onclick: (e: MouseEvent) => {
+              if (!s.rangeMode && !e.shiftKey) ctx.actions.revealPanel("detail");
+              ctx.ctrl.select(k, e.shiftKey);
+            },
           },
           el(
             "span",
@@ -331,6 +347,7 @@ export function renderGrid(ctx: UiContext): void {
         onclick: () => {
           const next = tagKey(s.agendaTag) === tagKey(t) ? "" : t;
           if (next && isMobile()) ctx.drafts.mobTab = "agenda";
+          ctx.actions.revealPanel("list");
           ctx.ctrl.setAgendaTag(next);
         },
       },
@@ -339,28 +356,6 @@ export function renderGrid(ctx: UiContext): void {
     ),
   );
   const legendEl = el("div", { class: "legend", role: "group", "aria-label": "Chú giải loại deadline" }, legendBtns);
-
-  const actions = el(
-    "div",
-    { class: "foot-actions" },
-    el("button", {
-      type: "button",
-      class: "cbtn sm",
-      "aria-pressed": s.rangeMode ? "true" : "false",
-      text: "Đếm khoảng",
-      onclick: () => ctx.ctrl.toggleRangeMode(),
-    }),
-    r ? el("button", { type: "button", class: "cbtn sm", text: "Bỏ khoảng", onclick: () => ctx.ctrl.clearRange() }) : null,
-    !s.readonly
-      ? el("button", {
-          type: "button",
-          class: "cbtn sm",
-          id: "btnManageTags",
-          text: "Quản lý nhãn",
-          onclick: (e: Event) => ctx.actions.openTagManager(e.currentTarget as HTMLElement),
-        })
-      : null,
-  );
 
   let mobHint = "";
   if (r) mobHint = fmtDM(r[0]) + " – " + fmtDM(r[1]) + " · " + diff(r[0], r[1]) + " ngày";
@@ -384,17 +379,7 @@ export function renderGrid(ctx: UiContext): void {
       : null,
   );
 
-  $("calFoot").replaceChildren(
-    legendEl,
-    actions,
-    el("span", {
-      class: "foot-hint",
-      text: s.rangeMode
-        ? "Đếm khoảng đang bật: chạm hoặc kéo để chọn ngày đầu và cuối."
-        : "Kéo chuột qua các ô để đếm khoảng, hoặc Shift + bấm. Bấm một loại để lọc danh sách việc.",
-    }),
-    footMob,
-  );
+  $("calFoot").replaceChildren(legendEl, footMob);
 }
 
 export function renderMonthsStrip(ctx: UiContext): void {
@@ -402,6 +387,8 @@ export function renderMonthsStrip(ctx: UiContext): void {
   if (s.calView === "year") return;
   const stats = ctx.ctrl.monthStats(s.view.y);
   $("yearHeading").textContent = "Mật độ năm " + s.view.y;
+  const occupied = stats.filter(st => st.total > 0).length;
+  $("yearSummary").textContent = occupied === 0 ? "Chưa có deadline trong năm" : occupied + "/12 tháng có deadline";
   const maxTotal = Math.max(1, ...stats.map((x) => x.total));
   $("mstripGrid").replaceChildren(
     ...stats.map((st) => {
@@ -426,7 +413,7 @@ export function renderMonthsStrip(ctx: UiContext): void {
           st.overdue ? el("span", { class: "mb-ov", text: "!" + st.overdue }) : null,
         ),
         el("div", { class: "mb-bar" }, el("div", { class: "mb-fill", style: "width:" + pct + "%" })),
-        el("span", { class: "mb-cnt", text: st.total + " việc" }),
+        st.total ? el("span", { class: "mb-cnt", text: st.total + " việc" }) : null,
       );
     }),
   );
@@ -513,6 +500,7 @@ export function createMonthPicker(ctx: UiContext) {
     renderMonthPicker();
   });
   $("mpGoCurrent").addEventListener("click", () => {
+    ctx.actions.revealPanel("detail");
     ctx.ctrl.goToday();
     closeMonthPicker(true);
   });

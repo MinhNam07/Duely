@@ -1,4 +1,4 @@
-import { MAX_ITEMS, pad, tagKey, TITLE_MAX, validKey } from "../shared/logic";
+import { MAX_ITEMS, pad, summary, tagKey, TITLE_MAX, validKey } from "../shared/logic";
 import { isDark, mqDark, readThemePref, THEME_KEY, type ThemePref } from "./core/color";
 import { bindCalGridNav, createMonthPicker, renderGrid, renderMonthsStrip } from "./ui/calendar";
 import { closeClockIfOpen, initClockDialog } from "./ui/clock";
@@ -8,11 +8,13 @@ import {
   $,
   captureFocus,
   el,
+  focusKey,
   initDialogLightDismissFallback,
   isMobile,
   mountStaticIcons,
   mqCompact,
   restoreDialogFocus,
+  restoreFocus,
   svgIcon,
 } from "./ui/dom";
 import { renderBackupInfo, renderInspector, renderLeftRail, renderRangeModule } from "./ui/sidebar";
@@ -59,12 +61,77 @@ interface NavigatorWithStandalone extends Navigator {
   let replanApi!: ReturnType<typeof initReplanDialog>;
   let mpApi!: ReturnType<typeof createMonthPicker>;
 
+  const mqTabs = window.matchMedia("(min-width: 960px) and (max-width: 1439.98px)");
+  const mqWide = window.matchMedia("(min-width: 1440px)");
+  let activePanel: "list" | "detail" = "list";
+  let collapsed = false;
+  try { collapsed = localStorage.getItem("duely.railCollapsed") === "1"; } catch { /* private storage */ }
+
+  function layoutRails(): void {
+    const tabbed = mqTabs.matches;
+    $("railTabs").hidden = !tabbed;
+    $("railToggle").hidden = !mqWide.matches;
+    $("railToggle").setAttribute("aria-expanded", String(!collapsed));
+    $("leftRail").hidden = mqWide.matches && collapsed;
+    $("bento").classList.toggle("rail-collapsed", mqWide.matches && collapsed);
+    const inspector = $("inspectorModule");
+    const host = $(tabbed ? "detailPanel" : "rightRail");
+    if (inspector.parentElement !== host) host.prepend(inspector);
+    for (const key of ["list", "detail"] as const) {
+      const panel = $(key + "Panel"), tab = $(key + "Tab");
+      const selected = activePanel === key;
+      panel.hidden = tabbed ? !selected : key === "detail";
+      if (tabbed) {
+        panel.setAttribute("role", "tabpanel");
+        panel.setAttribute("aria-labelledby", tab.id);
+      } else {
+        panel.removeAttribute("role");
+        panel.removeAttribute("aria-labelledby");
+      }
+      tab.tabIndex = selected ? 0 : -1;
+      tab.setAttribute("aria-selected", String(selected));
+    }
+  }
+
+  function setCollapsed(value: boolean): void {
+    collapsed = value;
+    try { localStorage.setItem("duely.railCollapsed", value ? "1" : "0"); } catch { /* session only */ }
+  }
+
+  function revealPanel(panel: "list" | "detail"): void {
+    if (mqTabs.matches && activePanel !== panel) activePanel = panel;
+    else if (mqWide.matches && panel === "list" && collapsed) setCollapsed(false);
+    else return;
+    layoutRails();
+    if (mqWide.matches) updateRailToggle();
+  }
+
+  function updateRailToggle(): void {
+    const { data, T, NOW } = ctrl.getState();
+    const count = collapsed ? summary(data, T, NOW).overdue : 0;
+    $("railToggle").textContent = collapsed ? "Mở danh sách" + (count ? " · " + count + " quá hạn" : "") : "Thu danh sách";
+  }
+
+  let lastSelectedDate: string | null = null;
+  function clearDraftDates(): void {
+    const draft = drafts.addDraft;
+    draft.date = "";
+    draft.startDate = "";
+    draft.rangeMode = "span";
+    if (draft.error?.field === "date") draft.error = null;
+  }
+
   function render(): void {
+    const { sel } = ctrl.getState();
+    if (lastSelectedDate !== null && lastSelectedDate !== sel) clearDraftDates();
+    lastSelectedDate = sel;
+    layoutRails();
+    if (mqWide.matches) updateRailToggle();
     renderBackupInfo(ctx);
     renderCmdBar(ctx);
+    renderInspector(ctx);
     renderLeftRail(ctx);
     renderGrid(ctx);
-    renderInspector(ctx);
     renderRangeModule(ctx);
     renderMonthsStrip(ctx);
     qaApi.renderQaChips();
@@ -76,6 +143,7 @@ interface NavigatorWithStandalone extends Navigator {
       if (!ctrl.getState().readonly) qaApi.openQuickAdd();
       return;
     }
+    revealPanel("detail");
     const inp = document.getElementById("inspAddTitle");
     if (inp) {
       inp.focus();
@@ -84,6 +152,7 @@ interface NavigatorWithStandalone extends Navigator {
   }
 
   function focusSearch(): void {
+    revealPanel("list");
     if (isMobile() && !drafts.isSearchOpen) {
       drafts.isSearchOpen = true;
       renderCmdBar(ctx);
@@ -162,6 +231,7 @@ interface NavigatorWithStandalone extends Navigator {
     openTagManager: (triggerEl, opts) => tagApi.openTagManager(triggerEl, opts),
     openReplan: (trigger) => replanApi.openReplan(trigger),
     focusAdd,
+    revealPanel,
     stepMonth,
     closeTools,
     closeMonthPicker: (restore) => mpApi.closeMonthPicker(restore),
@@ -172,6 +242,7 @@ interface NavigatorWithStandalone extends Navigator {
 
   ctrl = createController({
     render: () => render(),
+    onDayReselected: clearDraftDates,
     preferShare: () => isMobile() || mqCoarse.matches,
     onStatus(msg, err, lastUndo) {
       drafts.lastStatusMsg = msg || "";
@@ -352,6 +423,39 @@ interface NavigatorWithStandalone extends Navigator {
   mpApi = createMonthPicker(ctx);
   const { openHelp } = initHelpDialog(toolsPop);
 
+  // Tab activation never changes the selected date or reconstructs either module.
+  for (const key of ["list", "detail"] as const) {
+    const tab = $(key + "Tab");
+    tab.addEventListener("click", () => revealPanel(key));
+    tab.addEventListener("keydown", e => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      e.preventDefault();
+      const next = e.key === "Home" ? "list" : e.key === "End" ? "detail" : key === "list" ? "detail" : "list";
+      revealPanel(next);
+      $(next + "Tab").focus();
+    });
+  }
+  $("railToggle").addEventListener("click", () => {
+    setCollapsed(!collapsed);
+    layoutRails();
+    updateRailToggle();
+  });
+  function adaptRails(): void {
+    const active = document.activeElement;
+    const key = focusKey(active);
+    const inDetail = !!active?.closest("#inspectorModule");
+    const inList = !!active?.closest("#listPanel");
+    if (mqTabs.matches && (inDetail || inList)) activePanel = inDetail ? "detail" : "list";
+    render();
+    restoreFocus(key);
+    if (key && document.activeElement === document.body) {
+      if (isMobile()) $(drafts.mobTab === "agenda" ? "dockAgenda" : drafts.mobTab === "tools" ? "dockTools" : "dockCal").focus();
+      else if (mqTabs.matches) $(activePanel + "Tab").focus();
+      else $("railToggle").focus();
+    }
+  }
+  mqWide.addEventListener("change", adaptRails);
+
   // ---- Sự kiện điều khiển ----
   $("calPrev").addEventListener("click", () => {
     mpApi.closeMonthPicker(false);
@@ -363,6 +467,7 @@ interface NavigatorWithStandalone extends Navigator {
   });
   $("calToday").addEventListener("click", () => {
     mpApi.closeMonthPicker(false);
+    revealPanel("detail");
     ctrl.goToday();
   });
   $("btnViewMonth").addEventListener("click", () => {
@@ -376,16 +481,19 @@ interface NavigatorWithStandalone extends Navigator {
   $("btnToday").addEventListener("click", () => {
     mpApi.closeMonthPicker(false);
     if (isMobile()) drafts.mobTab = "cal";
+    revealPanel("detail");
     ctrl.goToday();
   });
   $("gotoDate").addEventListener("change", (e) => {
     const val = (e.target as HTMLInputElement).value;
     if (validKey(val)) {
+      revealPanel("detail");
       ctrl.gotoDate(val);
       closeTools(false);
     }
   });
   $("btnNew").addEventListener("click", focusAdd);
+  $("syncRetry").addEventListener("click", () => void ctrl.syncNow("manual"));
   $("btnSyncNow").addEventListener("click", () => {
     closeTools(false);
     void ctrl.syncNow("manual");
@@ -437,6 +545,7 @@ interface NavigatorWithStandalone extends Navigator {
 
   $("globalSearch").addEventListener("input", (e) => {
     const val = (e.target as HTMLInputElement).value;
+    if (val.trim()) revealPanel("list");
     if (isMobile() && val.trim()) drafts.mobTab = "agenda";
     ctrl.setSearchQuery(val);
   });
@@ -545,6 +654,7 @@ interface NavigatorWithStandalone extends Navigator {
     goToday: () => {
       const inGrid = !!document.activeElement?.closest("#grid, #yearGrid");
       const isYear = ctrl.getState().calView === "year";
+      revealPanel("detail");
       ctrl.goToday();
       // Focus đang ở lưới thì đi theo ô hôm nay, tránh viền focus nằm ở ô cũ
       if (inGrid) {
@@ -601,7 +711,7 @@ interface NavigatorWithStandalone extends Navigator {
   mqCompact.addEventListener("change", () => {
     mpApi.closeMonthPicker(false);
     closeClockIfOpen();
-    render();
+    adaptRails();
   });
 
   // ---- Giao diện Sáng / Tối / Tự động (UI) ----
@@ -681,6 +791,7 @@ interface NavigatorWithStandalone extends Navigator {
     if (ctrl.getState().readonly) return;
     if (action === "today") {
       drafts.mobTab = "cal";
+      revealPanel("detail");
       ctrl.goToday();
       return;
     }

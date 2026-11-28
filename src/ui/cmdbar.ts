@@ -9,11 +9,13 @@ export function renderCmdBar(ctx: UiContext): void {
   const sm = summary(s.data, s.T, s.NOW);
   const doneCnt = s.data.filter((it) => it.done).length;
   const goAgenda = (filter: AgendaFilter) => {
+    ctx.actions.revealPanel("list");
     if (isMobile()) ctx.drafts.mobTab = "agenda";
     ctx.ctrl.setAgendaFilter(filter);
   };
   // Việc quá hạn chỉ có một nơi: mục Quá hạn. Pill đưa tới đó thay vì lọc Agenda.
   const goOverdue = () => {
+    ctx.actions.revealPanel("list");
     if (isMobile()) ctx.drafts.mobTab = "agenda";
     ctx.ctrl.renderAll();
     const mod = $("overdueModule");
@@ -129,20 +131,27 @@ export function renderCmdBar(ctx: UiContext): void {
 export function renderSyncStatus(ctx: UiContext, status: SyncStatusInfo): void {
   const readonly = ctx.ctrl.getState().readonly;
   const syncing = status.kind === "syncing";
-  const hideText = readonly || status.kind === "idle" || !status.text;
-
   for (const btnId of ["btnSyncNow", "mobBtnSyncNow"]) {
     const btn = $opt<HTMLButtonElement>(btnId);
     if (!btn) continue;
     btn.hidden = readonly;
     btn.disabled = syncing;
   }
-  for (const statusId of ["syncStatus", "mobSyncStatus"]) {
-    const node = $opt<HTMLElement>(statusId);
-    if (!node) continue;
-    node.hidden = hideText;
-    node.textContent = hideText ? "" : status.text;
-    node.classList.toggle("is-error", status.kind === "error");
-    node.classList.toggle("is-offline", status.kind === "offline" || status.kind === "unconfigured");
+  const label = readonly ? "Chỉ xem" : status.kind === "error" ? "Lỗi đồng bộ" :
+    status.kind === "unconfigured" ? "Chưa bật đồng bộ" : status.text;
+  const node = $("syncStatus");
+  const details: string[] = [label];
+  if (!readonly && status.kind !== "ok") {
+    if (status.pending && status.kind !== "idle") details.push("Có thay đổi chờ gửi");
+    if (status.lastSyncAt) details.push("Xác nhận gần nhất: " + new Date(status.lastSyncAt).toLocaleString("vi", {
+      hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit",
+    }));
   }
+  const text = details.join(" · ");
+  if (node.textContent !== text) node.textContent = text;
+  node.title = readonly ? "Không đồng bộ bản chỉ xem" : [status.text,
+    status.pending ? "Còn thay đổi chờ gửi" : "",
+    status.lastSyncAt ? "Máy chủ xác nhận lần cuối: " + new Date(status.lastSyncAt).toLocaleString("vi") : "",
+  ].filter(Boolean).join(" · ");
+  $("syncRetry").hidden = readonly || status.kind !== "error";
 }

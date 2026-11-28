@@ -5,6 +5,7 @@ import type { DeadlineItem, SyncPayload, SyncResponse, SyncStatusKind, TagSyncEn
 export interface SyncStatusInfo {
   kind: SyncStatusKind;
   text: string;
+  pending: boolean;
   lastSyncAt: number;
 }
 
@@ -73,10 +74,11 @@ export class SyncClient {
     this.status = {
       kind: navigator.onLine ? "idle" : "offline",
       text: !navigator.onLine
-        ? "Ngoại tuyến — dữ liệu lưu cục bộ"
+        ? "Ngoại tuyến"
         : lastSyncAt
           ? `Đã đồng bộ lúc ${formatSyncTime(lastSyncAt)}`
           : "Chưa đồng bộ",
+      pending: false,
       lastSyncAt,
     };
   }
@@ -85,14 +87,18 @@ export class SyncClient {
     return { ...this.status };
   }
 
-  private setStatus(kind: SyncStatusKind, text: string, lastSyncAt = this.status.lastSyncAt): void {
-    this.status = { kind, text, lastSyncAt };
+  private setStatus(kind: SyncStatusKind, text: string, lastSyncAt = this.status.lastSyncAt, pending = this.status.pending): void {
+    this.status = { kind, text, lastSyncAt, pending };
     this.opts.onStatusChange?.(this.getStatus());
   }
 
   markLocalChange(): void {
     if (this.opts.isReadonly() || this.unmounted) return;
     this.revision++;
+    const { kind, text, lastSyncAt } = this.status;
+    if (this.inFlight && (kind === "ok" || kind === "idle")) this.setStatus("syncing", "Đang đồng bộ…", lastSyncAt, true);
+    else if (kind === "ok" || kind === "idle") this.setStatus("idle", "Chờ đồng bộ", lastSyncAt, true);
+    else this.setStatus(kind, text, lastSyncAt, true);
     this.scheduleSync();
   }
 
@@ -110,7 +116,7 @@ export class SyncClient {
       if (!this.opts.isReadonly()) void this.syncNow("auto");
     };
     const onOffline = () => {
-      this.setStatus("offline", "Ngoại tuyến — dữ liệu lưu cục bộ");
+      this.setStatus("offline", "Ngoại tuyến");
     };
     const onVisibility = () => {
       if (document.visibilityState !== "visible" || this.opts.isReadonly()) return;
@@ -161,7 +167,7 @@ export class SyncClient {
   async syncNow(trigger: "auto" | "manual" = "manual"): Promise<boolean> {
     if (this.opts.isReadonly() || this.unmounted) return false;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      this.setStatus("offline", "Ngoại tuyến — dữ liệu lưu cục bộ");
+      this.setStatus("offline", "Ngoại tuyến");
       return false;
     }
     if (this.inFlight) {
@@ -222,7 +228,6 @@ export class SyncClient {
         const serverTags = cleanSyncTags(data.tags, serverTime);
 
         const latestSnap = this.opts.getSnapshot();
-        const localEditedDuringSync = this.revision !== startRevision;
 
         const pureSeedNow = isPureDefaultSeed(latestSnap.tags);
         // Hợp nhất lại với state mới nhất nếu người dùng sửa ngay khi request đang bay
@@ -249,15 +254,17 @@ export class SyncClient {
           clockOffset,
         });
 
-        this.setStatus("ok", `Đã đồng bộ lúc ${formatSyncTime(serverTime)}`, serverTime);
-
-        if (localEditedDuringSync || shouldPushSeed) {
+        // Persistence may have yielded to another edit after we merged the snapshot.
+        if (this.revision !== startRevision || shouldPushSeed) {
+          this.setStatus("idle", "Chờ đồng bộ", serverTime, true);
           this.scheduleSync(400);
+        } else {
+          this.setStatus("ok", `Đã đồng bộ lúc ${formatSyncTime(serverTime)}`, serverTime, false);
         }
         return true;
       } catch {
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
-          this.setStatus("offline", "Ngoại tuyến — dữ liệu lưu cục bộ");
+          this.setStatus("offline", "Ngoại tuyến");
         } else {
           this.setStatus("error", "Không kết nối được máy chủ đồng bộ");
         }

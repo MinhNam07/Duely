@@ -14,10 +14,172 @@ import type { DeadlineBadge, DeadlineItem, Priority, RecurrenceRule, Subtask } f
 import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, isMobile, svgIcon, warnIcon } from "./dom";
 import { sentence } from "./state";
-import type { UiContext } from "./ui-context";
+import type { AddDraft, UiContext } from "./ui-context";
 
 const tagChipSyncMap = new WeakMap<HTMLInputElement, () => void>();
 const openChecklists = new Set<string>();
+const checklistUndo = new WeakMap<string[], { index: number; value: string }>();
+export function collectSteps(draft: AddDraft): { steps: Subtask[]; error: string } {
+  const lines = draft.steps.map(line => line.trim()).filter(Boolean);
+  if (lines.length > 20) return { steps: [], error: "Các bước: tối đa 20 bước." };
+  if (lines.some(line => line.length > 120)) return { steps: [], error: "Mỗi bước tối đa 120 ký tự." };
+  return { steps: lines.map(text => ({ id: genId(), text, done: false })), error: "" };
+}
+
+// Capture before title, checklist and time inputs handle plain Enter.
+export function bindCreateShortcut(form: HTMLFormElement): void {
+  form.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey)) return;
+    e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    if (!e.repeat && !e.altKey && !e.shiftKey) form.requestSubmit();
+  }, true);
+}
+
+export function createErrorState(draft: AddDraft, node: HTMLElement) {
+  const show = (field: string, message: string) => {
+    draft.error = message ? { field, message } : null;
+    node.textContent = message;
+    node.hidden = !message;
+  };
+  const restore = () => show(draft.error?.field || "", draft.error?.message || "");
+  const clear = (field: string) => { if (draft.error?.field === field) show(field, ""); };
+  restore();
+  return { show, clear, restore };
+}
+
+export function createChecklist(draft: AddDraft, id: string, onError: (message: string) => void, undoEnabled = false): HTMLElement {
+  const rows = draft.steps;
+  const rowsNode = el("div", { class: "insp-checklist-rows" });
+  const more = el("button", { type: "button", class: "micro insp-checklist-more", onclick: () => addRow() }, svgIcon("plus", 12), "Thêm");
+  const status = undoEnabled ? el("span", { class: "sr-only", role: "status" }) : null;
+  const undoReason = undoEnabled ? el("span", { id: id + "UndoReason", class: "sr-only", text: "Xóa nội dung một dòng trước khi hoàn tác; checklist tối đa 20 dòng." }) : null;
+  const undo = undoEnabled ? el("button", { type: "button", class: "micro", text: "Hoàn tác", onclick: () => {
+    const removed = checklistUndo.get(rows);
+    if (!removed) return;
+    let index = Math.min(removed.index, rows.length);
+    if (rows.length >= 20) {
+      const blank = rows.findLastIndex(row => !row.trim());
+      if (blank < 0) return;
+      rows.splice(blank, 1);
+      if (blank < index) index--;
+    }
+    rows.splice(index, 0, removed.value);
+    checklistUndo.delete(rows);
+    renderRows();
+    focusRow(index);
+    if (status) status.textContent = "Đã khôi phục bước.";
+  } }) : null;
+  const focusRow = (index: number) => rowsNode.querySelectorAll<HTMLInputElement>("input")[index]?.focus();
+  const addRow = () => {
+    if (rows.length >= 20) return;
+    rows.push("");
+    renderRows();
+    focusRow(rows.length - 1);
+  };
+  const syncUndo = () => {
+    if (undo) {
+      undo.hidden = !checklistUndo.has(rows);
+      undo.disabled = rows.length >= 20 && !rows.some(row => !row.trim());
+      if (undo.disabled) {
+        undo.setAttribute("aria-describedby", id + "UndoReason");
+        undo.title = "Xóa nội dung một dòng trước khi hoàn tác; checklist tối đa 20 dòng.";
+      } else {
+        undo.removeAttribute("aria-describedby");
+        undo.removeAttribute("title");
+      }
+    }
+  };
+  const renderRows = () => {
+    more.disabled = rows.length >= 20;
+    syncUndo();
+    rowsNode.replaceChildren(...rows.map((value, index) => {
+      const input = el("input", {
+        type: "text", maxlength: "120", value,
+        placeholder: index === 0 ? "Nhập bước thực hiện" : "",
+        "aria-label": "Bước thực hiện " + (index + 1),
+        oninput: (e: Event) => {
+          rows[index] = (e.target as HTMLInputElement).value;
+          if (undoEnabled) syncUndo();
+          onError("");
+        },
+        onkeydown: (e: KeyboardEvent) => {
+          if (e.key !== "Enter" || e.isComposing) return;
+          e.preventDefault();
+          if (index + 1 < rows.length) focusRow(index + 1);
+          else addRow();
+        },
+        onpaste: (e: ClipboardEvent) => {
+          const text = e.clipboardData?.getData("text/plain") ?? "";
+          if (!/[\r\n]/.test(text)) return;
+          e.preventDefault();
+          const lines = text.split(/\r\n|\r|\n/)
+            .map(line => line.replace(/^\s*(?:[•○‣◦▪●*+\-]|\d+[.)])(?:\s+|$)/, "").trim())
+            .filter(Boolean);
+          if (!lines.length) return;
+          const start = input.selectionStart ?? 0;
+          const end = input.selectionEnd ?? start;
+          lines[0] = input.value.slice(0, start) + lines[0];
+          lines[lines.length - 1] += input.value.slice(end);
+          const next = rows.slice();
+          next[index] = lines[0];
+          let target = index;
+          for (const line of lines.slice(1)) {
+            target++;
+            if (target < next.length && !next[target].trim()) next[target] = line;
+            else next.splice(target, 0, line);
+          }
+          if (next.length > 20) {
+            onError("Các bước: tối đa 20 bước.");
+            return;
+          }
+          if (lines.some(line => line.length > 120)) {
+            onError("Mỗi bước tối đa 120 ký tự.");
+            return;
+          }
+          rows.splice(0, rows.length, ...next);
+          onError("");
+          renderRows();
+          focusRow(target);
+        },
+      });
+      return el("div", { class: "insp-checklist-row" }, el("span", { class: "insp-checklist-bullet", "aria-hidden": "true" }), input,
+        el("button", { type: "button", class: "micro del", text: "Xóa", "aria-label": "Xóa bước " + (index + 1), onclick: () => {
+          if (undoEnabled && rows[index].trim()) {
+            checklistUndo.set(rows, { index, value: rows[index] });
+            if (status) status.textContent = "Đã xóa bước. Có thể hoàn tác.";
+          }
+          rows.splice(index, 1);
+          onError("");
+          renderRows();
+          if (rows.length) focusRow(Math.min(index, rows.length - 1)); else more.focus();
+        } }));
+    }));
+  };
+  const box = el("div", { id, role: "group", "aria-label": "Các bước", class: "insp-checklist-box", hidden: !draft.stepsOpen }, rowsNode,
+    el("div", { class: "insp-checklist-actions" }, more, undo, undoReason, status));
+  const toggle: HTMLButtonElement = el("button", { type: "button", class: "micro steps-toggle", "aria-expanded": String(draft.stepsOpen),
+    "aria-controls": id, text: draft.stepsOpen ? "− Các bước" : "+ Các bước", onclick: () => {
+      draft.stepsOpen = !draft.stepsOpen;
+      box.hidden = !draft.stepsOpen;
+      toggle.setAttribute("aria-expanded", String(draft.stepsOpen));
+      toggle.textContent = draft.stepsOpen ? "− Các bước" : "+ Các bước";
+      if (draft.stepsOpen) { if (!rows.length) addRow(); else focusRow(0); }
+    } });
+  renderRows();
+  return el("div", { class: "checklist-editor full" }, toggle, box);
+}
+
+export function createTagField(ctx: UiContext, id: string, quick = false) {
+  const draft = ctx.drafts.addDraft;
+  const input: HTMLInputElement = el("input", { id, type: "text", list: "tagList", autocomplete: "off", value: draft.tag,
+    placeholder: "vd: công-việc", oninput: () => { draft.tag = input.value; } });
+  const chips = el("div");
+  const refresh = () => chips.replaceChildren(tagChips(ctx, draft, input, { fromQuickAdd: quick }));
+  refresh();
+  return { field: el("div", { class: "cf-fld full" }, el("label", { for: id, text: "Nhãn" }), input, chips), input, refresh };
+}
 
 export function recurrenceSelect(value: RecurrenceRule | null, onChange: (value: RecurrenceRule | null) => void, id?: string): HTMLSelectElement {
   return el("select", { id, "aria-label": "Lặp lại", onchange: (e: Event) => onChange(((e.target as HTMLSelectElement).value || null) as RecurrenceRule | null) },
@@ -27,26 +189,29 @@ export function recurrenceSelect(value: RecurrenceRule | null, onChange: (value:
 
 export function checklistEditor(subtasks: Subtask[]): HTMLElement {
   const list = el("div", { class: "checklist-list" });
+  let renderRows = () => {};
+  const renderList = () => {
+    list.replaceChildren(...subtasks.map((sub, index) => el("div", { class: "checklist-item" },
+      el("input", { type: "checkbox", checked: sub.done, "aria-label": "Hoàn thành: " + sub.text, onchange: (e: Event) => { sub.done = (e.target as HTMLInputElement).checked; } }),
+      el("span", { text: sub.text }),
+      el("button", { type: "button", class: "micro del", text: "Xóa", "aria-label": "Xóa: " + sub.text, onclick: () => { subtasks.splice(index, 1); renderList(); renderRows(); } }),
+    )));
+  };
   const input = el("input", { type: "text", maxlength: "120", placeholder: "Thêm bước thực hiện", "aria-label": "Bước thực hiện mới" });
+  renderRows = () => { input.disabled = subtasks.length >= 20; };
   const add = () => {
     const text = input.value.trim();
     if (!text || subtasks.length >= 20) return;
     subtasks.push({ id: genId(), text, done: false });
     input.value = "";
-    render();
+    renderList();
+    renderRows();
     input.focus();
   };
-  const render = () => {
-    list.replaceChildren(...subtasks.map((sub, index) => el("div", { class: "checklist-item" },
-      el("input", { type: "checkbox", checked: sub.done, "aria-label": "Hoàn thành: " + sub.text, onchange: (e: Event) => { sub.done = (e.target as HTMLInputElement).checked; } }),
-      el("span", { text: sub.text }),
-      el("button", { type: "button", class: "micro del", text: "Xóa", "aria-label": "Xóa: " + sub.text, onclick: () => { subtasks.splice(index, 1); render(); } }),
-    )));
-    input.disabled = subtasks.length >= 20;
-  };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); add(); } });
-  render();
-  return el("div", { class: "checklist-editor full" }, el("label", { text: "Checklist (bước thực hiện)" }), list,
+  renderList();
+  renderRows();
+  return el("div", { class: "checklist-editor full" }, el("label", { text: "Các bước" }), list,
     el("div", { class: "checklist-add" }, input, el("button", { type: "button", class: "micro", text: "Thêm", onclick: add })));
 }
 const tagChipBoundSet = new WeakSet<HTMLInputElement>();
@@ -67,7 +232,7 @@ export function syncChipGroup(wrap: HTMLElement, draft: TagChipDraft): void {
 export function tagChips(
   ctx: UiContext,
   draft: TagChipDraft,
-  input: HTMLInputElement,
+  input?: HTMLInputElement,
   opts?: { fromQuickAdd?: boolean },
 ): HTMLDivElement {
   const wrap = el("div", { class: "tchips", role: "group", "aria-label": "Chọn nhanh loại" });
@@ -86,7 +251,7 @@ export function tagChips(
           "aria-pressed": "false",
           onclick: () => {
             draft.tag = tagKey(draft.tag) === k ? "" : t.name;
-            input.value = draft.tag;
+            if (input) input.value = draft.tag;
             sync();
           },
         },
@@ -112,12 +277,14 @@ export function tagChips(
       ),
     );
   }
-  tagChipSyncMap.set(input, sync);
-  if (!tagChipBoundSet.has(input)) {
-    input.addEventListener("input", () => {
-      tagChipSyncMap.get(input)?.();
-    });
-    tagChipBoundSet.add(input);
+  if (input) {
+    tagChipSyncMap.set(input, sync);
+    if (!tagChipBoundSet.has(input)) {
+      input.addEventListener("input", () => {
+        tagChipSyncMap.get(input)?.();
+      });
+      tagChipBoundSet.add(input);
+    }
   }
   sync();
   return wrap;
@@ -263,7 +430,7 @@ export function renderDenseRow(
         el(
           "div",
           { class: "cf-fld" },
-          el("label", { text: "Mức" }),
+          el("label", { text: "Ưu tiên" }),
           el(
             "select",
             {
@@ -374,6 +541,7 @@ export function renderDenseRow(
                   text: dateText,
                   onclick: () => {
                     if (isMobile()) ctx.drafts.mobTab = "cal";
+                    ctx.actions.revealPanel("detail");
                     ctx.ctrl.gotoDate(it.date);
                     if (isMobile()) {
                       requestAnimationFrame(() =>
@@ -404,6 +572,8 @@ export function renderDenseRow(
                   type: "button",
                   class: "micro",
                   title: "Dời sang mai (M)",
+                  "aria-label": "Dời sang mai: " + it.title,
+                  "aria-keyshortcuts": "M",
                   text: "Mai",
                   onclick: () => ctx.ctrl.rescheduleItem(it.id, "tomorrow"),
                 })
@@ -413,6 +583,8 @@ export function renderDenseRow(
                   type: "button",
                   class: "micro",
                   title: "+1 tuần (W)",
+                  "aria-label": "Dời 1 tuần: " + it.title,
+                  "aria-keyshortcuts": "W",
                   text: "+1 tuần",
                   onclick: () => ctx.ctrl.rescheduleItem(it.id, "plus7"),
                 })
@@ -421,6 +593,8 @@ export function renderDenseRow(
               type: "button",
               class: "micro",
               title: "Sửa (E)",
+              "aria-label": "Sửa: " + it.title,
+              "aria-keyshortcuts": "E",
               text: "Sửa",
               onclick: () => {
                 ctx.drafts.editDraft = null;
@@ -431,6 +605,8 @@ export function renderDenseRow(
               type: "button",
               class: "micro del",
               title: "Xóa (Del)",
+              "aria-label": "Xóa: " + it.title,
+              "aria-keyshortcuts": "Delete",
               text: "Xóa",
               onclick: () => ctx.ctrl.deleteItem(it.id),
             }),

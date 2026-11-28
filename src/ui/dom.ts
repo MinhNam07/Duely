@@ -139,6 +139,7 @@ export const mqCompact = window.matchMedia("(max-width: 959.98px)");
 export const isMobile = (): boolean => mqCompact.matches;
 
 let lastFocus: HTMLElement | null = null;
+let lastFocusSelector: string | null = null;
 let refocus: string[] | null = null;
 
 export function getRefocus(): string[] | null {
@@ -152,6 +153,7 @@ export function setRefocus(list: string[] | null): void {
 export function captureFocus(): void {
   const a = document.activeElement;
   lastFocus = a instanceof HTMLElement && a !== document.body && a !== document.documentElement ? a : null;
+  lastFocusSelector = focusKey(lastFocus);
 }
 export function isFocusVis(node: Element | null): boolean {
   if (!(node instanceof HTMLElement)) return false;
@@ -163,8 +165,9 @@ export function isFocusVis(node: Element | null): boolean {
 }
 
 export function restoreDialogFocus(): void {
-  const target = lastFocus;
+  const target = lastFocus?.isConnected ? lastFocus : lastFocusSelector ? document.querySelector<HTMLElement>(lastFocusSelector) : null;
   lastFocus = null;
+  lastFocusSelector = null;
   if (target && target.isConnected && target.getClientRects().length > 0) {
     target.focus();
     return;

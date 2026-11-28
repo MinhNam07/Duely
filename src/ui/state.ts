@@ -127,6 +127,7 @@ export interface ControllerHooks {
   onBanner?: (msg: string | null, err: boolean, readonly: boolean) => void;
   onOpenImport?: (info: ImportSummary) => void;
   onOpenConfirm?: (title: string) => void;
+  onDayReselected?: () => void;
   onRangePreview?: (r: [string, string] | null) => void;
   onTagRenamed?: (oldKey: string, newName: string) => void;
   onTagDeleted?: (key: string) => void;
@@ -431,6 +432,7 @@ export function createController(hooks: ControllerHooks) {
       end = k === sel ? null : k;
       awaitEnd = false;
     } else {
+      if (k === sel) hooks.onDayReselected?.();
       sel = k;
       end = null;
       awaitEnd = false;
@@ -478,7 +480,9 @@ export function createController(hooks: ControllerHooks) {
 
   function jumpMonth(y: number, m: number): void {
     view = { y, m };
-    sel = y + "-" + pad(m + 1) + "-01";
+    const first = y + "-" + pad(m + 1) + "-01";
+    if (first === sel) hooks.onDayReselected?.();
+    sel = first;
     end = null;
     awaitEnd = false;
     calView = "month";

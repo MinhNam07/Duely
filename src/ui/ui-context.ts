@@ -14,7 +14,10 @@ export interface AddDraft {
   priority: Priority;
   tag: string;
   recurrence: RecurrenceRule | null;
-  subtasks: Subtask[];
+  steps: string[];
+  stepsOpen: boolean;
+  rangeMode: "span" | "daily";
+  error: { field: string; message: string } | null;
 }
 
 export interface RangeDraft {
@@ -59,6 +62,7 @@ export interface UiActions {
   openQuickAdd: (reopening?: boolean, rangeOverride?: [string, string] | null) => void;
   openTagManager: (triggerEl?: HTMLElement | null, opts?: { reopenQuickAdd?: boolean }) => void;
   openReplan: (trigger?: HTMLElement | null) => void;
+  revealPanel: (panel: "list" | "detail") => void;
   focusAdd: () => void;
   stepMonth: (delta: number) => void;
   closeTools: (shouldFocus?: boolean) => boolean;
@@ -94,7 +98,10 @@ export function createDefaultDrafts(initialTheme: ThemePref): UiDrafts {
       priority: "normal",
       tag: "",
       recurrence: null,
-      subtasks: [],
+      steps: [],
+      stepsOpen: false,
+      rangeMode: "span",
+      error: null,
     },
     rangeDraft: {
       title: "",
@@ -149,7 +156,10 @@ export function createUiContext(
         startDate: "",
         date: "",
         time: "",
-        subtasks: [],
+        steps: [],
+        stepsOpen: false,
+        rangeMode: "span",
+        error: null,
         priority: "normal" as Priority,
         recurrence: null,
         tag: "",

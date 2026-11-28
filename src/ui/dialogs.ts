@@ -22,7 +22,7 @@ import { CALM_SWATCHES, colorSpecFromHex, varsForSpec } from "../core/color";
 import { attachTimeInputBehavior, openClockPicker, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, captureFocus, el, isFocusVis, restoreDialogFocus, svgIcon } from "./dom";
 import { quickAddHints } from "./sidebar";
-import { checklistEditor, recurrenceSelect, tagChips } from "./task-row";
+import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect } from "./task-row";
 import type { UiContext } from "./ui-context";
 
 export interface QuickAddApi {
@@ -36,7 +36,10 @@ export interface QuickAddApi {
 export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
   const qaDlg = $<HTMLDialogElement>("quickAddDialog");
   const qaErr = $("qaErr");
-  const qaTag = $<HTMLInputElement>("qaTag");
+  const { field, input: qaTag, refresh: renderQaChips } = createTagField(ctx, "qaTag", true);
+  $("qaTagMount").replaceWith(field);
+  const error = createErrorState(ctx.drafts.addDraft, qaErr);
+  bindCreateShortcut($<HTMLFormElement>("qaForm"));
   const qaTitle = $<HTMLInputElement>("qaTitle");
   const qaStartDate = $<HTMLInputElement>("qaStartDate");
   const qaDate = $<HTMLInputElement>("qaDate");
@@ -45,15 +48,15 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
   const qaTimeBtn = $<HTMLButtonElement>("qaTimeBtn");
   const qaPriority = $<HTMLSelectElement>("qaPriority");
   const qaChecklist = el("div");
-  $("qaChips").insertAdjacentElement("afterend", qaChecklist);
+  field.insertAdjacentElement("afterend", qaChecklist);
   const qaRecurrence = recurrenceSelect(null, value => { ctx.drafts.addDraft.recurrence = value; }, "qaRecurrence");
-  $("qaChips").insertAdjacentElement("beforebegin", el("div", { class: "cf-fld" }, el("label", { for: "qaRecurrence", text: "Lặp lại" }), qaRecurrence));
+  field.insertAdjacentElement("beforebegin", el("div", { class: "cf-fld" }, el("label", { for: "qaRecurrence", text: "Lặp lại" }), qaRecurrence));
 
   const renderQuickAddHints = quickAddHints(qaTitle, ctx, () => ctx.ctrl.getState().T);
   qaTitle.maxLength = TITLE_MAX;
   qaTitle.addEventListener("input", () => {
     ctx.drafts.addDraft.title = qaTitle.value;
-    qaErr.hidden = true;
+    error.clear("title");
   });
 
   attachTimeInputBehavior(
@@ -62,7 +65,7 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
       ctx.drafts.addDraft.time = val;
     },
     () => {
-      qaErr.hidden = true;
+      error.clear("time");
     },
   );
 
@@ -74,10 +77,10 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
         qaTime.value = val;
         ctx.drafts.addDraft.time = val;
         setTimeInvalid(qaTime, false);
-        qaErr.hidden = true;
+        error.clear("time");
       },
       () => {
-        qaErr.hidden = true;
+        error.clear("time");
       },
     );
   });
@@ -92,25 +95,20 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
 
   qaStartDate.addEventListener("change", () => {
     ctx.drafts.addDraft.startDate = qaStartDate.value;
-    qaErr.hidden = true;
+    error.clear("date");
     syncQaRangeUI();
   });
   qaDate.addEventListener("change", () => {
     ctx.drafts.addDraft.date = qaDate.value;
-    qaErr.hidden = true;
+    error.clear("date");
     syncQaRangeUI();
   });
   qaPriority.addEventListener("change", () => {
     ctx.drafts.addDraft.priority = (qaPriority.value === "urgent" ? "urgent" : "normal") as Priority;
   });
-  qaTag.addEventListener("input", () => {
-    ctx.drafts.addDraft.tag = qaTag.value;
+  qaRangeMode.addEventListener("change", () => {
+    ctx.drafts.addDraft.rangeMode = qaRangeMode.value === "daily" ? "daily" : "span";
   });
-
-  function renderQaChips(): void {
-    $("qaChips").replaceChildren(tagChips(ctx, ctx.drafts.addDraft, qaTag, { fromQuickAdd: true }));
-  }
-  renderQaChips();
 
   let suppressQaRestoreFocus = false;
   function syncQaViewport(): void {
@@ -127,28 +125,21 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
     if (Array.isArray(rangeOverride) && rangeOverride.length === 2) {
       addDraft.startDate = rangeOverride[0];
       addDraft.date = rangeOverride[1];
-    } else if (!reopening) {
-      addDraft.startDate = "";
     }
     qaTitle.value = addDraft.title;
     renderQuickAddHints();
     qaStartDate.value = addDraft.startDate || "";
-    const dateVal =
-      (Array.isArray(rangeOverride) && rangeOverride[1]) || (reopening && addDraft.date)
-        ? addDraft.date
-        : s.sel || s.T;
-    qaDate.value = dateVal;
-    addDraft.date = dateVal;
-    qaRangeMode.value = "span";
+    qaDate.value = addDraft.date || s.sel || s.T;
+    qaRangeMode.value = addDraft.rangeMode;
     syncQaRangeUI();
     qaTime.value = addDraft.time;
-    setTimeInvalid(qaTime, false);
+    setTimeInvalid(qaTime, addDraft.error?.field === "time");
     qaPriority.value = addDraft.priority === "urgent" ? "urgent" : "normal";
     qaRecurrence.value = addDraft.recurrence || "";
     qaTag.value = addDraft.tag;
-    qaChecklist.replaceChildren(checklistEditor(addDraft.subtasks));
+    qaChecklist.replaceChildren(createChecklist(addDraft, "qaSteps", msg => msg ? error.show("checklist", msg) : error.clear("checklist")));
     renderQaChips();
-    qaErr.hidden = true;
+    error.restore();
     qaDlg.showModal();
     syncQaViewport();
     if (window.visualViewport) window.visualViewport.addEventListener("resize", syncQaViewport);
@@ -164,30 +155,29 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
     const pt = parseTypedTime(qaTime.value);
     if (!pt.ok) {
       setTimeInvalid(qaTime, true);
-      qaErr.textContent = "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)";
-      qaErr.hidden = false;
+      error.show("time", "Giờ không hợp lệ (dùng HH:MM, 00:00–23:59)");
       qaTime.focus();
       return;
     }
     if (startDate && !validKey(startDate)) {
-      qaErr.textContent = "Ngày bắt đầu không hợp lệ.";
-      qaErr.hidden = false;
+      error.show("date", "Ngày bắt đầu không hợp lệ.");
       qaStartDate.focus();
       return;
     }
     if (startDate && startDate > date) {
-      qaErr.textContent = "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.";
-      qaErr.hidden = false;
+      error.show("date", "Ngày bắt đầu phải trước hoặc bằng ngày hạn chót.");
       qaStartDate.focus();
       return;
     }
+    const pending = collectSteps(ctx.drafts.addDraft);
+    if (pending.error) { error.show("checklist", pending.error); return; }
     const draftPayload = {
       title: parsed.cleanTitle,
       time: pt.value || parsed.time || null,
       priority: (qaPriority.value === "urgent" || parsed.urgent ? "urgent" : "normal") as Priority,
       tag: qaTag.value || parsed.tag || "",
       recurrence: ctx.drafts.addDraft.recurrence || parsed.recurrence || null,
-      subtasks: ctx.drafts.addDraft.subtasks,
+      subtasks: pending.steps,
     };
     const mode = qaRangeMode.value === "daily" ? "daily" : "span";
     const ok =
@@ -195,8 +185,7 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
         ? ctx.ctrl.addRangeItems(draftPayload, startDate, date, mode)
         : ctx.ctrl.addItem({ ...draftPayload, startDate: null }, date, "day");
     if (!ok) {
-      qaErr.textContent = ctx.drafts.lastStatusMsg || "Không thêm được deadline.";
-      qaErr.hidden = false;
+      error.show("title", ctx.drafts.lastStatusMsg || "Không thêm được deadline.");
       qaTitle.focus();
       return;
     }
@@ -218,6 +207,7 @@ export function initQuickAddDialog(ctx: UiContext): QuickAddApi {
       suppressQaRestoreFocus = false;
       return;
     }
+    ctx.actions.render();
     restoreDialogFocus();
   });
 
@@ -570,7 +560,6 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
     tagMgrReopenQuickAdd = !!opts?.reopenQuickAdd;
     if (tagMgrReopenQuickAdd && qaApi.isQaOpen()) {
       ctx.drafts.addDraft.title = $<HTMLInputElement>("qaTitle").value;
-      ctx.drafts.addDraft.date = $<HTMLInputElement>("qaDate").value;
       ctx.drafts.addDraft.time = $<HTMLInputElement>("qaTime").value;
       const priVal = $<HTMLSelectElement>("qaPriority").value;
       ctx.drafts.addDraft.priority = (priVal === "urgent" ? "urgent" : "normal") as Priority;
@@ -683,7 +672,7 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
       return;
     }
     const fromToolsPop = !!(elTarget && toolsPop.contains(elTarget));
-    for (const sel of [selFallback, fromToolsPop ? "#toolsSummary" : null, "#btnManageTags", "#mobBtnTags", "#btnNew", "#dockTools"]) {
+    for (const sel of [selFallback, fromToolsPop ? "#toolsSummary" : null, "#inspAddTag", "#mobBtnTags", "#btnNew", "#dockTools"]) {
       if (!sel) continue;
       const node = document.querySelector<HTMLElement>(sel);
       if (isTagTargetVis(node)) {

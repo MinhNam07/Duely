@@ -356,6 +356,62 @@ describe("SyncClient", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["request", "apply", "seed"] as const)("không báo đã đồng bộ trước lần gửi tiếp theo (%s)", async stage => {
+    vi.useFakeTimers();
+    vi.stubGlobal("navigator", { onLine: true });
+    try {
+      let release!: () => void, entered!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const waiting = new Promise<void>(resolve => { entered = resolve; });
+      let items = [makeItem()];
+      let tags = stage === "seed" ? seedDefaultSyncTags() : [];
+      const sent: Array<{ items: DeadlineItem[]; tags: TagSyncEntry[] }> = [];
+      const states: string[] = [];
+      const client = new SyncClient({
+        isReadonly: () => false,
+        getSnapshot: () => ({ items, tombs: {}, tags }),
+        getLastSyncAt: () => 0,
+        fetchImpl: async (_url, init) => {
+          const payload = JSON.parse(String(init?.body));
+          sent.push(payload);
+          if (stage === "request" && sent.length === 1) { entered(); await gate; }
+          return new Response(JSON.stringify({ ...payload, serverTime: NOW + sent.length }));
+        },
+        applyMergedState: async next => {
+          items = next.items;
+          tags = next.tags;
+          if (stage === "apply" && sent.length === 1) { entered(); await gate; }
+        },
+        onStatusChange: st => states.push(st.kind),
+      });
+      client.markLocalChange();
+      expect(client.getStatus()).toMatchObject({ pending: true, kind: "idle" });
+      const first = client.syncNow();
+      if (stage !== "seed") {
+        await waiting;
+        items = [...items, makeItem({ id: "later", title: "Việc mới", updatedAt: NOW + 1 })];
+        client.markLocalChange();
+        release();
+      }
+      await first;
+      expect(states).not.toContain("ok");
+      expect(client.getStatus()).toMatchObject({ pending: true, lastSyncAt: NOW + 1 });
+      await vi.advanceTimersByTimeAsync(400);
+      expect(sent).toHaveLength(2);
+      if (stage === "seed") {
+        expect(sent[0].tags).toHaveLength(0);
+        expect(sent[1].tags).toHaveLength(seedDefaultSyncTags().length);
+      } else {
+        expect(sent[0].items.map(it => it.id)).not.toContain("later");
+        expect(sent[1].items.map(it => it.id)).toContain("later");
+      }
+      expect(client.getStatus()).toMatchObject({ pending: false, kind: "ok", lastSyncAt: NOW + 2 });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
   it("tự động đồng bộ khi cửa sổ nhận focus và khi polling định kỳ lúc tab đang visible", async () => {
     vi.useFakeTimers();
     try {

@@ -25,6 +25,7 @@
   <header class="cmdbar">
     <div class="cmd-main">
       <h1 class="app-title"><img class="app-logo" src="/duely-logo-64.png" alt="" width="28" height="28">Duely</h1>
+      <div class="sync-indicator"><span id="syncStatus" role="status" aria-atomic="true">Chưa đồng bộ</span><button class="micro" type="button" id="syncRetry" hidden>Thử lại</button></div>
       <button type="button" id="btnToday">Hôm nay</button>
       <button type="button" class="mob-ico" id="btnMobSearch" aria-label="Tìm kiếm" aria-expanded="false" aria-controls="cmdSearch"></button>
     </div>
@@ -45,9 +46,12 @@
           <button type="button" class="tm-item" id="btnSyncNow">Đồng bộ ngay</button>
           <button type="button" class="tm-item" id="btnTags">Quản lý nhãn</button>
           <button type="button" class="tm-item" id="btnShare">Chia sẻ link chỉ xem</button>
-          <button type="button" class="tm-item" id="btnExport">Sao lưu (xuất JSON)</button>
           <button type="button" class="tm-item" id="btnExportIcs">Xuất ra app Lịch (.ics)</button>
-          <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
+          <div class="backup-group" role="group" aria-label="Sao lưu thủ công">
+            <span class="tm-sub">Sao lưu thủ công</span>
+            <button type="button" class="tm-item" id="btnExport">Xuất JSON</button>
+            <button type="button" class="tm-item" id="btnImport">Nhập JSON</button>
+          </div>
           <button type="button" class="tm-item" id="btnReadonly" aria-pressed="false">Xem trước bản chia sẻ</button>
           <button type="button" class="tm-item" id="btnHelp" aria-keyshortcuts="Shift+/">Phím tắt &amp; mẹo <kbd>?</kbd></button>
           <span class="tm-sub">Giao diện</span>
@@ -57,7 +61,6 @@
             <button type="button" data-theme-val="dark" aria-pressed="false">Tối</button>
           </div>
           <p class="tm-meta" id="backupInfo"></p>
-          <p class="tm-sync" id="syncStatus" hidden></p>
         </div>
       </details>
       <button type="button" class="cbtn cbtn-pri" id="btnNew"><span id="btnNewLbl">Deadline</span></button>
@@ -69,14 +72,22 @@
 
 
   <main class="bento" id="bento">
-    <aside class="rail rail-left" aria-label="Việc quá hạn và danh sách việc">
+    <aside class="rail rail-left" id="leftRail" aria-label="Bảng công việc">
+      <div id="railTabs" class="rail-tabs" role="tablist" aria-label="Bảng công việc" hidden>
+        <button type="button" id="listTab" role="tab" aria-controls="listPanel">Danh sách việc</button>
+        <button type="button" id="detailTab" role="tab" aria-controls="detailPanel">Chi tiết ngày</button>
+      </div>
+      <div class="list-panel" id="listPanel">
       <section class="mod alert" id="overdueModule" hidden></section>
       <section class="mod" id="agendaModule"></section>
+      </div>
+      <div id="detailPanel" hidden></div>
     </aside>
 
     <section class="mod cal-center" id="calCenter" aria-label="Lịch">
       <div class="mod-head">
         <div class="cal-nav" role="group" aria-label="Điều hướng lịch">
+          <button class="micro" type="button" id="railToggle" aria-controls="leftRail" aria-expanded="true" hidden>Thu danh sách</button>
           <button type="button" class="cal-step" id="calPrev"></button>
           <button type="button" class="cal-month-btn" id="btnMonthPicker" aria-expanded="false" aria-haspopup="dialog" aria-controls="monthPicker"></button>
           <button type="button" class="cal-step" id="calNext"></button>
@@ -100,7 +111,7 @@
       <div class="cal-bar-foot" id="calFoot"></div>
     </section>
 
-    <aside class="rail rail-right" aria-label="Chi tiết ngày và đếm khoảng">
+    <aside id="rightRail" class="rail rail-right" aria-label="Chi tiết ngày và đếm khoảng">
       <section class="mod" id="inspectorModule"></section>
       <section class="mod" id="rangeModule"></section>
       <section class="mod" id="mobToolsCard" aria-labelledby="mobToolsHeading">
@@ -118,9 +129,12 @@
             <button type="button" class="mt-item" id="mobBtnSyncNow">Đồng bộ ngay</button>
             <button type="button" class="mt-item" id="mobBtnTags">Quản lý nhãn</button>
             <button type="button" class="mt-item" id="mobBtnShare">Chia sẻ link chỉ xem</button>
-            <button type="button" class="mt-item" id="mobBtnExport">Sao lưu (xuất JSON)</button>
             <button type="button" class="mt-item" id="mobBtnExportIcs">Xuất ra app Lịch (.ics)</button>
-            <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
+            <div class="backup-group" role="group" aria-label="Sao lưu thủ công">
+              <span class="mt-lbl">Sao lưu thủ công</span>
+              <button type="button" class="mt-item" id="mobBtnExport">Xuất JSON</button>
+              <button type="button" class="mt-item" id="mobBtnImport">Nhập JSON</button>
+            </div>
             <button type="button" class="mt-item" id="mobBtnReadonly" aria-pressed="false">Xem trước bản chia sẻ</button>
             <button type="button" class="mt-item" id="mobBtnHelp">Phím tắt &amp; mẹo</button>
           </div>
@@ -131,7 +145,6 @@
             <button type="button" data-theme-val="dark" aria-pressed="false">Tối</button>
           </div>
           <p class="mt-meta" id="mobBackupInfo"></p>
-          <p class="mt-sync" id="mobSyncStatus" hidden></p>
         </div>
       </section>
     </aside>
@@ -140,7 +153,7 @@
   <section class="mstrip" aria-label="Mật độ 12 tháng">
     <div class="mstrip-head">
       <h2 id="yearHeading">Mật độ năm</h2>
-      <span>Thanh xanh: tỉ trọng deadline · huy hiệu đỏ: quá hạn</span>
+      <span id="yearSummary"></span>
     </div>
     <div class="mstrip-grid" id="mstripGrid"></div>
   </section>
@@ -176,12 +189,12 @@
     </div>
     <div class="qa-row">
       <div class="cf-fld">
-        <label for="qaStartDate">Từ ngày (tùy chọn)</label>
-        <input type="date" id="qaStartDate">
-      </div>
-      <div class="cf-fld">
         <label for="qaDate" id="qaDateLbl">Ngày</label>
         <input type="date" id="qaDate">
+      </div>
+      <div class="cf-fld">
+        <label for="qaStartDate">Từ ngày (tùy chọn)</label>
+        <input type="date" id="qaStartDate">
       </div>
     </div>
     <div class="cf-fld" id="qaRangeModeWrap" hidden>
@@ -200,21 +213,17 @@
         </div>
       </div>
       <div class="cf-fld">
-        <label for="qaPriority">Mức</label>
+        <label for="qaPriority">Ưu tiên</label>
         <select id="qaPriority">
           <option value="normal">Thường</option>
           <option value="urgent">Gấp</option>
         </select>
       </div>
     </div>
-    <div class="cf-fld">
-      <label for="qaTag">Nhãn</label>
-      <input type="text" id="qaTag" list="tagList" placeholder="vd: công-việc" autocomplete="off">
-    </div>
-    <div id="qaChips"></div>
+    <div id="qaTagMount"></div>
     <p class="qa-err" id="qaErr" role="alert" hidden></p>
     <div class="qa-actions">
-      <button type="submit" class="cbtn cbtn-pri" id="qaSubmit">Thêm deadline</button>
+      <button type="submit" class="cbtn cbtn-pri" id="qaSubmit" aria-keyshortcuts="Control+Enter Meta+Enter">Thêm deadline</button>
       <button type="button" class="cbtn" id="qaCancel">Hủy</button>
     </div>
   </form>
@@ -271,6 +280,7 @@
         <h3 id="helpKeysH">Trên lịch</h3>
         <dl class="help-kbd">
           <dt><kbd>N</kbd></dt><dd>Thêm việc vào ngày đang chọn</dd>
+          <dt><kbd>Ctrl/⌘ Enter</kbd></dt><dd>Lưu việc khi đang nhập ở form thêm</dd>
           <dt><kbd>T</kbd></dt><dd>Về hôm nay</dd>
           <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Tháng / năm trước – sau</dd>
           <dt><kbd>V</kbd></dt><dd>Chuyển xem Tháng / Năm</dd>
@@ -295,7 +305,7 @@
           <li><strong>Việc quá hạn:</strong> bấm <em>Lên lại kế hoạch</em> để xếp lại từng việc; mỗi lựa chọn cho biết ngày đó đã có bao nhiêu việc. Phím <kbd>1</kbd>–<kbd>4</kbd> chọn nhanh.</li>
           <li><strong>Tìm không cần dấu:</strong> gõ "hop" cũng ra "Họp". Bắt đầu bằng <code>#</code> để chỉ tìm theo nhãn.</li>
           <li><strong>Chia sẻ:</strong> <em>Chia sẻ link chỉ xem</em> tạo một link chứa sẵn kế hoạch; người nhận mở là thấy, không sửa được. <em>Xem trước bản chia sẻ</em> cho bạn thấy đúng giao diện người nhận sẽ thấy.</li>
-          <li><strong>Dùng trên nhiều máy:</strong> <em>Sao lưu (xuất JSON)</em> ở máy này, <em>Nhập JSON</em> ở máy kia và chọn <em>Gộp</em>. Dữ liệu chỉ nằm trong trình duyệt của bạn.</li>
+          <li><strong>Dùng trên nhiều máy:</strong> Duely giữ kế hoạch trong trình duyệt và đồng bộ với máy chủ khi dịch vụ đã được cấu hình và có mạng. Mở cùng địa chỉ Duely trên máy khác. Nếu chưa bật đồng bộ, dùng <em>Công cụ → Sao lưu thủ công</em> để xuất JSON rồi nhập và chọn <em>Gộp</em> trên máy kia.</li>
         </ul>
       </section>
     </div>
