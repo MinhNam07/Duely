@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import chromeTrace from "./fixtures/chrome-mac-trackpad-2026-11-28.json";
 import { clampPointToRect, getEdgeDir, MONTH_WHEEL_SETTLE_MS, MonthWheelBurst, shouldCommitSwipe, wheelPixels } from "../src/ui/gesture";
 
 const rect = { left: 100, right: 500, top: 40, bottom: 640, width: 400 };
@@ -248,5 +249,54 @@ describe("desktop month wheel", () => {
     burst.sample(-80, 0, 110, 400);
     expect(burst.tracking).toBe(false);
     expect(burst.consumeStep()).toBe(0);
+  });
+
+  describe("real Chrome trackpad trace (?wheeltrace, 2026-11-28)", () => {
+    type Burst = { label: string; expectedSteps: number; packets: number[][] };
+    const bursts = (chromeTrace as { bursts: Burst[] }).bursts;
+
+    // Mirrors bindMonthWheel: settle after 90 ms of silence, consume only while tracking.
+    function replayTrace(packets: number[][], width: number, keepCancelable = true): number {
+      const burst = new MonthWheelBurst();
+      let steps = 0;
+      let last = -Infinity;
+      for (const [t, dx, dy, c] of packets) {
+        if (burst.tracking && t - last >= MONTH_WHEEL_SETTLE_MS) burst.settle();
+        last = t;
+        burst.sample(dx, dy, t, width, keepCancelable ? c === 1 : true);
+        if (burst.tracking && burst.consumeStep()) steps++;
+      }
+      return steps;
+    }
+
+    it("has both recorded scenarios", () => {
+      expect(bursts.filter(b => b.label === "strong-flick")).toHaveLength(3);
+      expect(bursts.filter(b => b.label === "two-fast-swipes")).toHaveLength(6);
+      // Swiped without pausing: 16 strokes, one restarting with a 1 px touch after 64 ms.
+      expect(bursts.filter(b => b.label === "continuous-fast-swipes").map(b => b.expectedSteps)).toEqual([12, 4]);
+    });
+
+    it.each([700, 900, 1140])("pages once per finger stroke, never per momentum (grid %i px)", width => {
+      for (const b of bursts) expect(replayTrace(b.packets, width)).toBe(b.expectedSteps);
+    });
+
+    it("finds the second stroke from its silence and restart even without Chrome's cancelable signal", () => {
+      for (const b of bursts) expect(replayTrace(b.packets, 1140, false)).toBe(b.expectedSteps);
+    });
+  });
+
+  it("does not page on a new Chrome sequence that never accelerates", () => {
+    const burst = new MonthWheelBurst();
+    const steps: number[] = [];
+    [[7, 1], [29, 0], [89, 0], [116, 0], [95, 0], [80, 0], [60, 0]].forEach(([dx, c], i) => {
+      burst.sample(dx, 0, i * 17, 1140, c === 1);
+      if (burst.tracking && burst.consumeStep()) steps.push(i);
+    });
+    // Restart after a silence on a fresh cancelable sequence, then only decay.
+    [[20, 1], [18, 1], [15, 1], [12, 1], [9, 1], [6, 1], [3, 1]].forEach(([dx, c], i) => {
+      burst.sample(dx, 0, 170 + i * 17, 1140, c === 1);
+      if (burst.tracking && burst.consumeStep()) steps.push(7 + i);
+    });
+    expect(steps).toEqual([2]);
   });
 });

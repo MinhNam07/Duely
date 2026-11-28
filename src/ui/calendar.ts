@@ -16,6 +16,7 @@ import {
 import type { ControllerState } from "./state";
 import { $, chevronIcon, el, isMobile, mqCompact, setRefocus, svgIcon, warnIcon } from "./dom";
 import type { UiContext } from "./ui-context";
+import { createWheelTrace } from "./wheel-trace";
 import { openDayDetail } from "./sidebar";
 
 function dayTitles(list: ReturnType<typeof sortDay>): string {
@@ -543,6 +544,9 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
   let width = 0;
   let pages = new Map<number, HTMLElement>();
   let bridgeSide = 0;
+  const trace = createWheelTrace();
+  let traceDx = 0, traceDy = 0, traceStep = 0;
+  let lastCancelable: boolean | null = null;
 
   function displayedX(): number {
     return animation ? new DOMMatrixReadOnly(getComputedStyle(track).transform).m41 : paintedOffset;
@@ -569,6 +573,7 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
   }
   function clear(): boolean {
     const shifted = displayedX() !== 0;
+    trace?.log("clear", { shifted, phase: trace.snap(burst).phase });
     resetMotion();
     pruneDistantPages();
     burst.cancel();
@@ -597,6 +602,7 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
   // render may also run synchronously inside our own committed month step.
   function refresh(): void {
     if (!committing) {
+      trace?.log("refresh", { phase: trace.snap(burst).phase, animating: !!animation });
       clear();
       for (const page of pages.values()) page.remove();
       pages.clear();
@@ -604,6 +610,7 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
     }
     window.clearTimeout(prepareTimer);
     prepareTimer = window.setTimeout(() => {
+      const t0 = trace ? performance.now() : 0;
       const s = ctx.ctrl.getState();
       if (isMobile() || reduced.matches || s.calView !== "month" || s.rangeMode || s.preview) return;
       if (bridgeSide) {
@@ -613,15 +620,18 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
       }
       ensurePage(s, -1);
       ensurePage(s, 1);
+      trace?.log("prepare", { ms: Math.round((performance.now() - t0) * 10) / 10 }, t0);
       if (burst.tracking) queuePaint();
     }, 0);
   }
   function queuePaint(): void {
     if (frame !== undefined || reduced.matches || !pages.size) return;
-    frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame((rafAt) => {
       frame = undefined;
-      let offset = burst.offsetFrom(origin);
+      const wanted = burst.offsetFrom(origin);
+      let offset = wanted;
       if (offset && !pages.has(-Math.sign(offset))) offset = 0;
+      if (offset !== paintedOffset) trace?.log("paint", { offset, wanted, missingPage: offset !== wanted }, rafAt);
       if (offset !== paintedOffset) {
         track.style.transform = `translateX(${offset}px)`;
         paintedOffset = offset;
@@ -666,43 +676,69 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
       }
     }
     committing = true;
+    const t0 = trace ? performance.now() : 0;
     try { ctx.actions.stepMonth(step); } finally { committing = false; }
+    trace?.log("commit", { step, from: offset, x, renderMs: Math.round((performance.now() - t0) * 10) / 10 }, t0);
     settleAt(x);
   }
   function settlePartial(): void {
+    trace?.log("settlePartial", { painted: paintedOffset, eligible: eligible(ctx.ctrl.getState()) });
     if (!eligible(ctx.ctrl.getState())) { clear(); return; }
     burst.settle();
     settleAt(paintedOffset);
   }
 
-  viewport.addEventListener("wheel", (event) => {
+  // Returns an outcome label only for the opt-in trace; behavior is unchanged.
+  function handleWheel(event: WheelEvent): string {
     const s = ctx.ctrl.getState();
     const now = event.timeStamp;
     if (event.ctrlKey || event.buttons || event.defaultPrevented || !eligible(s)) {
       clear();
       burst.passThrough(now);
-      return;
+      return "blocked";
     }
     const mode = event.deltaMode; // Read units first (legacy wheel compatibility).
     if (!burst.tracking && !animation) width = viewport.clientWidth;
     const dx = wheelPixels(event.deltaX, mode, width);
     const dy = wheelPixels(event.deltaY, mode, mode === 2 ? viewport.clientHeight : 1);
-    if (!dx && !dy) return;
-    if (!burst.sample(dx, dy, now, width, event.cancelable)) return;
+    traceDx = dx;
+    traceDy = dy;
+    if (!dx && !dy) return "zero";
+    if (!burst.sample(dx, dy, now, width, event.cancelable)) return "unowned";
     if (event.cancelable) event.preventDefault();
-    if (!burst.tracking) return; // Claimed horizontal tail, not another page.
+    if (!burst.tracking) return "tail"; // Claimed horizontal tail, not another page.
     if (animation) {
       const visible = displayedX();
+      trace?.log("cutAnimation", { visible }, now);
       resetMotion();
       origin = paintedOffset = visible;
       track.style.transform = `translateX(${visible}px)`;
     }
     const offset = burst.offsetFrom(origin);
     const step = burst.consumeStep();
-    if (step) { commit(step, offset); return; }
+    traceStep = step;
+    if (step) { commit(step, offset); return "commit"; }
     queuePaint();
     window.clearTimeout(timer);
     timer = window.setTimeout(settlePartial, MONTH_WHEEL_SETTLE_MS);
+    return "track";
+  }
+
+  viewport.addEventListener("wheel", (event) => {
+    if (!trace) { handleWheel(event); return; }
+    const before = trace.snap(burst);
+    traceDx = traceDy = traceStep = 0;
+    const out = handleWheel(event);
+    const after = trace.snap(burst);
+    trace.log("wheel", {
+      dx: Math.round(traceDx * 10) / 10, dy: Math.round(traceDy * 10) / 10, mode: event.deltaMode,
+      c: event.cancelable, flip: lastCancelable === false && event.cancelable, prevented: event.defaultPrevented,
+      out, step: traceStep, before: before.phase, after: after.phase,
+      cand: before.cand, candAfter: after.cand, floor: after.floor, travel: after.travel,
+      lowSince: after.lowSince, peak: after.peak, lastDx: after.lastDx, flat: after.flat, dip: after.dip,
+      sinceEventMs: Math.round((performance.now() - event.timeStamp) * 10) / 10,
+    }, event.timeStamp);
+    lastCancelable = event.cancelable;
   }, { passive: false });
 
   invalidateMonthWheel.set(ctx, refresh);
