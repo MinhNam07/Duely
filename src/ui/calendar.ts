@@ -641,8 +641,8 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
       pruneDistantPages();
     };
   }
-  function commit(step: number): void {
-    const x = displayedX() + step * width;
+  function commit(step: number, offset: number): void {
+    const x = offset + step * width;
     resetMotion();
     if (!reduced.matches) {
       // The new real grid replaces the arriving preview. Reuse its wrapper
@@ -697,8 +697,9 @@ function bindMonthWheel(ctx: UiContext, pointerActive: () => boolean): () => boo
       origin = paintedOffset = visible;
       track.style.transform = `translateX(${visible}px)`;
     }
+    const offset = burst.offsetFrom(origin);
     const step = burst.consumeStep();
-    if (step) { commit(step); return; }
+    if (step) { commit(step, offset); return; }
     queuePaint();
     window.clearTimeout(timer);
     timer = window.setTimeout(settlePartial, MONTH_WHEEL_SETTLE_MS);
