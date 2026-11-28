@@ -47,4 +47,4 @@ Cập nhật lần cuối: 2026-11-28
 ## Việc đang dở / bước tiếp theo
 - Worktree `feat/duely-combined`: không đụng `main`, commit, push, deploy hay đổi backend nếu chưa được yêu cầu.
 - iCal subscription (`/api/feed/*.ics`) là hướng đã chốt, chưa ghi nhận triển khai. Kiểm tra trên điện thoại thật khi có bản HTTPS.
-- 2026-11-28 – Đã merge hoàn tất nhánh `redesign/day-detail-modal` vào `main` (commit `443c789`): gồm toàn bộ tính năng Nhập thông minh (NLP Quick-Add), Danh sách bước con (Checklist/Subtasks), Deadline lặp lại (Recurring), và Thiết kế lại Cửa sổ Chi tiết ngày (Adaptive modal dialog desktop / bottom sheet mobile, mở rộng lưới Lịch tối đa sang bố cục 2 cột Bento thoáng đãng); 86/86 test pass, typecheck 0 lỗi, build sản xuất đạt.
+- 2026-11-28 – Đã gộp thành công tính năng từ `fix/range-deadline-dialog` vào `main` (commit `2da15cd`): dọn sạch form tạo việc phụ trong thẻ Đếm khoảng; khi có khoảng chọn (`range`), bấm vào bất kỳ ngày nào trong khoảng sẽ mở ngay Quick-Add Dialog với hai mốc ngày (`startDate → date`) điền sẵn; bấm vào ngày ngoài khoảng hoặc click ra ngoài lịch sẽ hủy chọn khoảng; 86/86 unit test pass, typecheck 0 lỗi, build sản xuất hoàn tất.

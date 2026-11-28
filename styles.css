@@ -456,12 +456,15 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 /* Bento layout */
 .bento {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr) 280px;
   gap: 16px;
   align-items: start;
 }
+@media (max-width: 1199.98px) and (min-width: 960px) {
+  .bento { grid-template-columns: 260px minmax(0, 1fr) 260px; gap: 12px; }
+}
 @media (min-width: 1440px) {
-  .bento.rail-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .bento.rail-collapsed { grid-template-columns: minmax(0, 1fr) 280px; }
 }
 .list-panel { display: grid; gap: 16px; min-width: 0; }
 .rail-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; background: var(--hover); border-radius: var(--r-sm); }
@@ -1667,9 +1670,9 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .qa-actions { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; margin-top: 4px; }
 .qa-actions .cbtn { min-height: 48px; font-size: var(--fs-base); }
 
-/* >= 960px: Bento 2 cột: Cột trái (Quá hạn + Danh sách việc) | Lịch mở rộng tối đa */
+/* >= 960px: Bento 3 cột: Cột trái (Quá hạn + Danh sách việc) | Lịch giữa | Cột phải (Đếm khoảng & chia sẻ) */
 @media (min-width: 960px) {
-  .rail-right { display: none; }
+  .rail-right { display: flex; flex-direction: column; gap: 16px; }
 }
 
 /* Mobile-only controls: hidden on desktop >= 960px */

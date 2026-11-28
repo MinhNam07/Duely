@@ -401,8 +401,7 @@ export function renderRangeModule(ctx: UiContext): void {
   const s = ctx.ctrl.getState();
   const r = ctx.ctrl.range();
   const mod = $("rangeModule");
-  mod.hidden = !r && !s.rangeMode;
-  if (mod.hidden) return;
+  mod.hidden = false;
 
   let rangeContent: HTMLElement;
   if (r) {
