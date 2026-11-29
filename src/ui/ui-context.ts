@@ -53,6 +53,7 @@ export interface UiActions {
   openQuickAdd: (reopening?: boolean, rangeOverride?: [string, string] | null) => void;
   openTagManager: (triggerEl?: HTMLElement | null, opts?: { reopenQuickAdd?: boolean }) => void;
   openReplan: (trigger?: HTMLElement | null) => void;
+  openUnlock: (id: string, trigger: HTMLElement) => void;
   revealPanel: (panel: "list" | "detail") => void;
   focusAdd: () => void;
   stepMonth: (delta: number) => void;

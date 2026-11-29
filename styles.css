@@ -1178,6 +1178,10 @@ li.ditem.ditem-edit {
 .dl1 { display: block; font-size: var(--fs-base); line-height: 1.38; }
 .dttl { display: inline; font-size: var(--fs-base); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 li.ditem.done .dttl { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.dlock { display: inline-flex; vertical-align: -1px; margin-inline-start: 5px; color: var(--muted); }
+.chk:disabled, .micro:disabled, .rp-alt button:disabled, #unlockSubmit:disabled { opacity: .55; cursor: not-allowed; }
+#unlockForm .cf-fld { margin-block: 12px; overflow-wrap: anywhere; }
+#unlockExpectedTitle { white-space: pre-wrap; }
 .dtm {
   display: inline-flex;
   align-items: center;
@@ -1282,7 +1286,7 @@ li.ditem.done .dtm { color: var(--muted); border-color: var(--grid); }
 .micro[aria-pressed="true"] { background: var(--blue-wash); color: var(--blue); border-color: var(--blue-bd); }
 /* Xóa tách hẳn sang mép phải, xa Sửa để khó bấm nhầm */
 .micro.del { margin-left: auto; }
-.micro.del:hover { background: var(--ov-wash); color: var(--ov); border-color: var(--ov-bd); }
+.micro.del:hover:not(:disabled) { background: var(--ov-wash); color: var(--ov); border-color: var(--ov-bd); }
 li.ditem .micro { height: 24px; }
 
 /* Bàn phím vẫn tới được các nút trong dòng qua :focus-within. */
@@ -1390,7 +1394,7 @@ li.ditem .micro { height: 24px; }
 .create-tag-label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
 .cf-fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .cf-fld label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
-.cf-fld input, .cf-fld select {
+.cf-fld input, .cf-fld select, #unlockTitle {
   height: 34px;
   padding: 0 9px;
   border: 1px solid var(--edge);
@@ -1400,7 +1404,8 @@ li.ditem .micro { height: 24px; }
   font: var(--fs-sm) var(--sans);
   min-width: 0;
 }
-.cf-fld input:focus, .cf-fld select:focus { border-color: var(--blue); }
+#unlockTitle { height: auto; min-height: 44px; padding-block: 6px; resize: vertical; font-size: var(--fs-md); }
+.cf-fld input:focus, .cf-fld select:focus, #unlockTitle:focus { border-color: var(--blue); }
 .time-box {
   display: flex;
   align-items: stretch;

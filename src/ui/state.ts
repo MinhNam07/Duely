@@ -19,6 +19,7 @@ import {
   getTodayKey,
   isOverdue,
   matchesQuery,
+  matchesUnlockConfirmation,
   mergeItems,
   normalizeHex,
   normalizeTagName,
@@ -49,6 +50,7 @@ import type {
 } from "../../shared/types";
 import { defaultHexForTag } from "../core/color";
 import {
+  type ItemBaseline,
   loadIdbState,
   saveAllToIdb,
   saveItemsAndTombs,
@@ -211,7 +213,7 @@ export function createController(hooks: ControllerHooks) {
   let statusErr = false;
 
   let tombs: TombMap = {};
-  let savedIds = new Set<string>();
+  let baseline: ItemBaseline = { items: [], tombs: {} };
   let meta: LocalMeta = {};
   let storagePersisted: boolean | null = null;
 
@@ -239,8 +241,8 @@ export function createController(hooks: ControllerHooks) {
     saveMeta();
   }
 
-  function persist(list: DeadlineItem[], tombList: TombMap): boolean {
-    void saveItemsAndTombs(list, tombList).then(ok => {
+  function persist(list: DeadlineItem[], tombList: TombMap, before: ItemBaseline | "replace"): boolean {
+    void saveItemsAndTombs(list, tombList, before).then(ok => {
       if (!ok) {
         say("Không lưu được vào bộ nhớ trình duyệt (IndexedDB bị chặn hoặc đầy).", true);
       } else {
@@ -251,12 +253,13 @@ export function createController(hooks: ControllerHooks) {
     return true;
   }
 
-  function save(): boolean {
-    const tr = trackDeletes(savedIds, items, tombs);
+  function save(mode?: "replace"): boolean {
+    const before = baseline;
+    const tr = trackDeletes(before.items, items, tombs);
     items = tr.items;
     tombs = cleanTombs(tr.tombs);
-    savedIds = new Set(items.map(it => it.id));
-    return persist(items, tombs);
+    baseline = { items: items.slice(), tombs: { ...tombs } };
+    return persist(baseline.items, baseline.tombs, mode ?? before);
   }
 
   const data = (): DeadlineItem[] => (readonly ? shared : items);
@@ -332,21 +335,21 @@ export function createController(hooks: ControllerHooks) {
         await saveMetaToIdb(meta);
         return;
       }
+      const before = baseline;
       items = next.items;
       tombs = next.tombs;
       tagEntries = next.tags;
-      savedIds = new Set(items.map(it => it.id));
+      baseline = { items: items.slice(), tombs: { ...tombs } };
       if (editingId && !items.some(it => it.id === editingId)) {
         editingId = null;
         editingWhere = null;
         hooks.onClearEditDraft?.();
       }
       await saveAllToIdb({
-        items,
-        tombs,
+        ...baseline,
         tags: tagEntries,
         meta,
-      });
+      }, before);
       broadcastUpdate();
       hooks.onTagsExternalChange?.();
       hooks.onBackupInfo?.();
@@ -682,8 +685,28 @@ export function createController(hooks: ControllerHooks) {
   function updateItem(id: string, patch: Partial<DeadlineItem>): boolean {
     const i = items.findIndex(it => it.id === id);
     if (i < 0) return false;
-    items[i] = cleanItem({ ...items[i], ...patch, updatedAt: Date.now() }) || items[i];
+    items[i] = cleanItem({ ...items[i], ...patch, updatedAt: Math.max(Date.now(), items[i].updatedAt + 1) }) || items[i];
     return save();
+  }
+
+  function lockItem(id: string): boolean {
+    const it = items.find(x => x.id === id);
+    if (readonly || !it || it.done || it.locked) return false;
+    lastUndo = null;
+    const saved = updateItem(id, { locked: true });
+    say('Đã khóa "' + it.title + '".');
+    renderAll();
+    return saved;
+  }
+
+  function unlockItem(id: string, phrase: string, title: string): boolean {
+    const it = items.find(x => x.id === id);
+    if (readonly || !it?.locked || it.done || !matchesUnlockConfirmation(it.title, phrase, title)) return false;
+    lastUndo = null;
+    const saved = updateItem(id, { locked: undefined });
+    say('Đã mở khóa "' + it.title + '". Việc vẫn chưa hoàn thành.');
+    renderAll();
+    return saved;
   }
 
   function toggleSubtask(id: string, subId: string, done: boolean): void {
@@ -698,7 +721,7 @@ export function createController(hooks: ControllerHooks) {
   function toggleDone(id: string, done: boolean): void {
     if (readonly) return;
     const it = items.find(x => x.id === id);
-    if (!it) return;
+    if (!it || it.locked) return;
     const next = done && !it.done ? createNextRecurrenceItem(it) : null;
     if (next && items.length >= MAX_ITEMS) {
       say("Tối đa " + MAX_ITEMS + " deadline. Hãy dọn việc đã xong trước khi tạo chu kỳ tiếp theo.", true);
@@ -721,7 +744,7 @@ export function createController(hooks: ControllerHooks) {
   function deleteItem(id: string): void {
     if (readonly) return;
     const it = items.find(x => x.id === id);
-    if (!it) return;
+    if (!it || it.locked) return;
     lastUndo = { itemsSnapshot: snapshotItems(), tagsSnapshot: snapshotTagEntries(), label: 'xóa "' + it.title + '"' };
     items = items.filter(x => x.id !== id);
     if (editingId === id) {
@@ -862,7 +885,7 @@ export function createController(hooks: ControllerHooks) {
     items = items.map(it => {
       if (tagKey(it.tag) === oldKey && it.tag !== cleanNew) {
         itemsChanged = true;
-        return { ...it, tag: cleanNew, updatedAt: now };
+        return { ...it, tag: cleanNew, updatedAt: Math.max(now, it.updatedAt + 1) };
       }
       return it;
     });
@@ -896,7 +919,7 @@ export function createController(hooks: ControllerHooks) {
       now
     );
     if (affected > 0) {
-      items = items.map(it => (tagKey(it.tag) === k ? { ...it, tag: "", updatedAt: now } : it));
+      items = items.map(it => (tagKey(it.tag) === k ? { ...it, tag: "", updatedAt: Math.max(now, it.updatedAt + 1) } : it));
     }
     if (tagKey(agendaTag) === k) agendaTag = "";
     hooks.onTagDeleted?.(k);
@@ -953,12 +976,11 @@ export function createController(hooks: ControllerHooks) {
     renderAll();
   }
 
-  function rescheduleItem(id: string, mode: "plus1" | "plus7"): void {
-    if (readonly) return;
+  function rescheduleItem(id: string, mode: "plus1"): void {
+    if (readonly || mode !== "plus1") return;
     const it = items.find(x => x.id === id);
     if (!it) return;
-    T = getTodayKey();
-    const targetDate = mode === "plus1" ? addDays(it.date, 1) : addDays(it.date < T ? T : it.date, 7);
+    const targetDate = addDays(it.date, 1);
     const startDate = it.startDate ? addDays(targetDate, -diff(it.startDate, it.date)) : null;
     lastUndo = {
       itemsSnapshot: snapshotItems(),
@@ -999,9 +1021,10 @@ export function createController(hooks: ControllerHooks) {
     if (readonly || !replanSession) return false;
     const i = items.findIndex(x => x.id === id);
     if (i < 0) return false;
+    if (items[i].done || (items[i].locked && (action === "done" || action === "drop"))) return false;
     T = getTodayKey();
     NOW = getNowHHMM();
-    const now = Date.now();
+    const now = Math.max(Date.now(), items[i].updatedAt + 1);
     if (action === "move") {
       if (!date || !validKey(date)) return false;
       items[i] = replanTo(items[i], date, T, NOW, now);
@@ -1056,7 +1079,7 @@ export function createController(hooks: ControllerHooks) {
     };
     const ids = new Set(overdueItems.map(it => it.id));
     const now = Date.now();
-    items = items.map(it => (ids.has(it.id) ? replanTo(it, T, T, NOW, now) : it));
+    items = items.map(it => (ids.has(it.id) ? replanTo(it, T, T, NOW, Math.max(now, it.updatedAt + 1)) : it));
     if (save()) say("Đã dời " + overdueItems.length + " việc quá hạn về hôm nay (" + fmtDM(T) + ").", false, true);
     renderAll();
   }
@@ -1064,7 +1087,17 @@ export function createController(hooks: ControllerHooks) {
   function undoLast(): void {
     if (readonly || !lastUndo) return;
     const now = Date.now();
-    items = cleanV2(lastUndo.itemsSnapshot).items;
+    const locked = new Map(items.filter(it => it.locked).map(it => [it.id, it]));
+    const restored = cleanV2(lastUndo.itemsSnapshot).items.map(snap => {
+      const current = locked.get(snap.id);
+      locked.delete(snap.id);
+      return current && !snap.locked ? current : snap;
+    });
+    if (restored.length + locked.size > MAX_ITEMS) {
+      say("Không thể hoàn tác: giữ các việc đang khóa sẽ vượt giới hạn " + MAX_ITEMS + " việc. Không có thay đổi nào được lưu.", true, true);
+      return;
+    }
+    items = [...restored, ...locked.values()];
     let ok = save();
     if (Array.isArray(lastUndo.tagsSnapshot)) {
       const targetActiveKeys = new Set(lastUndo.tagsSnapshot.filter(t => t.deletedAt === null).map(t => t.tagKey));
@@ -1275,7 +1308,7 @@ export function createController(hooks: ControllerHooks) {
         });
       }
       tagEntries = appendMissingItemTagsSync(nextEntries, items, now);
-      const ok = save() && saveTags();
+      const ok = save("replace") && saveTags();
       if (ok) {
         say(
           "Đã thay thế toàn bộ bằng " +
@@ -1487,7 +1520,7 @@ export function createController(hooks: ControllerHooks) {
       if (row && !row.classList.contains("ditem-edit") && !mpOpen && !e.shiftKey && !readonly) {
         const k = e.key;
         const kl = k.length === 1 ? k.toLowerCase() : k;
-        if (kl === "x" || kl === "m" || kl === "w" || kl === "e" || k === "Delete" || k === "Backspace") {
+        if (kl === "x" || kl === "m" || kl === "e" || k === "Delete" || k === "Backspace") {
           e.preventDefault();
           const id = row.dataset.id || "";
           const it = items.find(x => x.id === id);
@@ -1502,6 +1535,7 @@ export function createController(hooks: ControllerHooks) {
             return;
           }
           if (kl === "x") {
+            if (it.locked) return;
             setRefocus(buildRowRefocus(row));
             toggleDone(id, !it.done);
             return;
@@ -1512,13 +1546,8 @@ export function createController(hooks: ControllerHooks) {
             rescheduleItem(id, "plus1");
             return;
           }
-          if (kl === "w") {
-            if (it.done) return;
-            setRefocus(buildRowRefocus(row));
-            rescheduleItem(id, "plus7");
-            return;
-          }
           if (k === "Delete" || k === "Backspace") {
+            if (it.locked) return;
             setRefocus(buildRowRefocus(row));
             deleteItem(id);
             return;
@@ -1616,7 +1645,7 @@ export function createController(hooks: ControllerHooks) {
       tombs = state.tombs;
       tagEntries = state.tags;
       meta = state.meta;
-      savedIds = new Set(items.map(it => it.id));
+      baseline = { items: items.slice(), tombs: { ...tombs } };
       if (editingId && !items.some(it => it.id === editingId)) {
         editingId = null;
         editingWhere = null;
@@ -1671,7 +1700,7 @@ export function createController(hooks: ControllerHooks) {
     tombs = mig.tombs;
     tagEntries = mig.tags;
     meta = mig.meta;
-    savedIds = new Set(items.map(it => it.id));
+    baseline = { items: items.slice(), tombs: { ...tombs } };
 
     syncClient.bindWindowEvents();
 
@@ -1739,6 +1768,8 @@ export function createController(hooks: ControllerHooks) {
     addItem,
     addRangeItems,
     toggleDone,
+    lockItem,
+    unlockItem,
     toggleSubtask,
     deleteItem,
     startEdit,

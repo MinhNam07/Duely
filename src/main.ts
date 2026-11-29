@@ -3,7 +3,7 @@ import { isDark, mqDark, readThemePref, THEME_KEY, type ThemePref } from "./core
 import { bindCalGridNav, createMonthPicker, renderGrid, renderMonthsStrip } from "./ui/calendar";
 import { closeClockIfOpen, initClockDialog } from "./ui/clock";
 import { renderCmdBar, renderSyncStatus } from "./ui/cmdbar";
-import { initHelpDialog, initQuickAddDialog, initReplanDialog, initTagManagerDialog } from "./ui/dialogs";
+import { initHelpDialog, initQuickAddDialog, initReplanDialog, initTagManagerDialog, initUnlockDialog, type UnlockApi } from "./ui/dialogs";
 import {
   $,
   captureFocus,
@@ -60,6 +60,7 @@ interface NavigatorWithStandalone extends Navigator {
   let qaApi!: ReturnType<typeof initQuickAddDialog>;
   let tagApi!: ReturnType<typeof initTagManagerDialog>;
   let replanApi!: ReturnType<typeof initReplanDialog>;
+  let unlockApi!: UnlockApi;
   let mpApi!: ReturnType<typeof createMonthPicker>;
 
   const mqTabs = window.matchMedia("(min-width: 960px) and (max-width: 1439.98px)");
@@ -121,6 +122,7 @@ interface NavigatorWithStandalone extends Navigator {
 
   function render(): void {
     const { sel, awaitEnd } = ctrl.getState();
+    unlockApi.refresh();
     if (!awaitEnd) {
       if (lastSelectedDate !== null && lastSelectedDate !== sel) clearDraftDates();
       lastSelectedDate = sel;
@@ -228,6 +230,7 @@ interface NavigatorWithStandalone extends Navigator {
     openQuickAdd: (reopening, rangeOverride) => qaApi.openQuickAdd(reopening, rangeOverride),
     openTagManager: (triggerEl, opts) => tagApi.openTagManager(triggerEl, opts),
     openReplan: (trigger) => replanApi.openReplan(trigger),
+    openUnlock: (id, trigger) => unlockApi.openUnlock(id, trigger),
     focusAdd,
     revealPanel,
     stepMonth,
@@ -408,6 +411,7 @@ interface NavigatorWithStandalone extends Navigator {
       if (tagApi.isTagMgrOpen()) tagApi.renderTagManager();
     },
     onTagsExternalChange() {
+      unlockApi.refresh();
       qaApi.renderQaChips();
       if (tagApi.isTagMgrOpen()) tagApi.renderTagManager();
     },
@@ -426,6 +430,7 @@ interface NavigatorWithStandalone extends Navigator {
   qaApi = initQuickAddDialog(ctx);
   tagApi = initTagManagerDialog(ctx, qaApi);
   replanApi = initReplanDialog(ctx);
+  unlockApi = initUnlockDialog(ctx);
   mpApi = createMonthPicker(ctx);
   const { openHelp } = initHelpDialog(toolsPop);
   const dayDialog = $<HTMLDialogElement>("dayDetailDialog");

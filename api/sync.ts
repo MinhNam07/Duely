@@ -33,6 +33,7 @@ function rowToItem(row: Record<string, unknown>): DeadlineItem {
     tag: String(row.tag ?? ""),
     done: Number(row.done) === 1,
     doneAt: row.done_at == null ? null : Number(row.done_at),
+    ...(Number(row.locked) === 1 && Number(row.done) !== 1 ? { locked: true as const } : {}),
     updatedAt: Number(row.updated_at ?? 0),
   };
 }
@@ -57,6 +58,7 @@ function sameItem(a: DeadlineItem, b: DeadlineItem): boolean {
     a.priority === b.priority &&
     a.tag === b.tag &&
     a.done === b.done &&
+    a.locked === b.locked &&
     a.doneAt === b.doneAt &&
     a.updatedAt === b.updatedAt
   );
@@ -79,7 +81,7 @@ async function readSnapshot(runner: QueryRunner, now: number): Promise<{
 }> {
   const [itemRs, tombRs, tagRs]: [ResultSet, ResultSet, ResultSet] = await Promise.all([
     runner.execute(
-      "SELECT id, title, start_date, date, time, priority, tag, done, done_at, updated_at FROM items",
+      "SELECT id, title, start_date, date, time, priority, tag, done, done_at, updated_at, locked FROM items",
     ),
     runner.execute("SELECT id, deleted_at FROM item_tombs"),
     runner.execute("SELECT tag_key, name, color, updated_at, deleted_at FROM tags"),
@@ -177,8 +179,8 @@ export function createSyncHandler(deps: SyncDeps = {}) {
           const prev = prevItems.get(it.id);
           if (!prev || !sameItem(prev, it)) {
             stmts.push({
-              sql: `INSERT INTO items (id, title, start_date, date, time, priority, tag, done, done_at, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              sql: `INSERT INTO items (id, title, start_date, date, time, priority, tag, done, done_at, updated_at, locked)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(id) DO UPDATE SET
                       title = excluded.title,
                       start_date = excluded.start_date,
@@ -188,6 +190,7 @@ export function createSyncHandler(deps: SyncDeps = {}) {
                       tag = excluded.tag,
                       done = excluded.done,
                       done_at = excluded.done_at,
+                      locked = excluded.locked,
                       updated_at = excluded.updated_at`,
               args: [
                 it.id,
@@ -200,6 +203,7 @@ export function createSyncHandler(deps: SyncDeps = {}) {
                 it.done ? 1 : 0,
                 it.doneAt,
                 it.updatedAt,
+                it.locked ? 1 : 0,
               ],
             });
           }

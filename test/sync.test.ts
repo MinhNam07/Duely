@@ -1,7 +1,12 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { createClient } from "@libsql/client";
 import type { Client, InArgs, InStatement, ResultSet, Transaction } from "@libsql/client";
 import { describe, expect, it, vi } from "vitest";
 import { createSyncHandler } from "../api/sync";
-import { getDbConfig } from "../api/_db";
+import { ensureSchema, getDbConfig } from "../api/_db";
 import type { ApiRequest, ApiResponse } from "../api/_db";
 import { seedDefaultSyncTags } from "../shared/logic";
 import { mergeFullState, mergeTags } from "../shared/sync-merge";
@@ -39,7 +44,7 @@ class InMemoryLibsqlMock {
 
     if (sql.includes("FROM items")) {
       return {
-        columns: ["id", "title", "start_date", "date", "time", "priority", "tag", "done", "done_at", "updated_at"],
+        columns: ["id", "title", "start_date", "date", "time", "priority", "tag", "done", "done_at", "updated_at", "locked"],
         columnTypes: [],
         rows: Array.from(this.items.values()) as unknown as ResultSet["rows"],
         rowsAffected: 0,
@@ -85,6 +90,7 @@ class InMemoryLibsqlMock {
         done: params[7],
         done_at: params[8],
         updated_at: params[9],
+        locked: params[10],
       });
     } else if (sql.startsWith("DELETE FROM item_tombs WHERE id =")) {
       this.tombs.delete(String(params[0]));
@@ -212,6 +218,38 @@ describe("sync-merge & tag LWW", () => {
 });
 
 describe("api/sync handler", () => {
+  it("migrate SQLite cũ đồng thời, rồi POST/GET khóa và mở khóa trên file tạm", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "duely-lock-"));
+    const url = pathToFileURL(join(dir, "fixture.db")).href;
+    const clients = Array.from({ length: 3 }, () => createClient({ url }));
+    const [a, b, cold] = clients;
+    try {
+      await a.execute(`CREATE TABLE items (id TEXT PRIMARY KEY, title TEXT NOT NULL, start_date TEXT,
+        date TEXT NOT NULL, time TEXT, priority TEXT NOT NULL DEFAULT 'normal', tag TEXT NOT NULL DEFAULT '',
+        done INTEGER NOT NULL DEFAULT 0, done_at INTEGER, updated_at INTEGER NOT NULL)`);
+      await a.execute("INSERT INTO items(id,title,date,updated_at) VALUES('old','Cũ','2026-12-01',1)");
+      await Promise.all([ensureSchema(a), ensureSchema(b)]);
+      await ensureSchema(cold);
+      expect((await cold.execute("PRAGMA table_info(items)")).rows.filter(r => r.name === "locked")).toHaveLength(1);
+      expect((await cold.execute("SELECT title, locked FROM items WHERE id='old'")).rows[0]).toMatchObject({ title: "Cũ", locked: 0 });
+      const handler = createSyncHandler({ getClient: () => cold, now: () => NOW + 3 });
+      const request = async (method: string, body?: unknown) => {
+        const res = createMockRes();
+        await handler(createMockReq(method, JSON.stringify(body)), res);
+        expect(res.statusCode).toBe(200);
+        return JSON.parse(res.bodyText()).items.find((it: DeadlineItem) => it.id === "i1");
+      };
+      await request("POST", { items: [makeItem({ locked: true })] });
+      expect(await request("GET")).toMatchObject({ done: false, doneAt: null, locked: true });
+      await request("POST", { items: [makeItem({ updatedAt: NOW + 1 })] });
+      const open = await request("GET");
+      expect(open).toMatchObject({ done: false, doneAt: null, updatedAt: NOW + 1 });
+      expect(open).not.toHaveProperty("locked");
+    } finally {
+      clients.forEach(db => db.close());
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
   it("trả 503 not_configured và Cache-Control: no-store khi thiếu cấu hình DB", async () => {
     const handler = createSyncHandler({ getClient: () => null });
     const res = createMockRes();

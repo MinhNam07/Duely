@@ -320,7 +320,6 @@
         <dl class="help-kbd" aria-labelledby="helpRowH">
           <dt><kbd>X</kbd></dt><dd>Đánh dấu xong / mở lại</dd>
           <dt><kbd>M</kbd></dt><dd>Dời thêm 1 ngày từ ngày hạn</dd>
-          <dt><kbd>W</kbd></dt><dd>Dời thêm 1 tuần</dd>
           <dt><kbd>E</kbd></dt><dd>Sửa</dd>
           <dt><kbd>Del</kbd></dt><dd>Xóa (có Hoàn tác)</dd>
         </dl>
@@ -328,6 +327,7 @@
       <section class="help-sec" aria-labelledby="helpTipsH">
         <h3 id="helpTipsH">Mẹo</h3>
         <ul class="help-tips">
+          <li><strong>Khóa việc:</strong> chọn <em>Khóa</em> để tránh tick hoặc xóa nhầm. Mở khóa không đánh dấu việc đã xong.</li>
           <li><strong>Khoảng ngày &amp; việc nhiều ngày:</strong> kéo qua các ô, giữ Shift rồi bấm ngày cuối, hoặc bấm <em>Chọn khoảng</em> và chọn hai ngày. Bấm ô Từ hoặc Đến để chọn lại một mốc. Nhấn Esc để bỏ chọn.</li>
           <li><strong>Việc quá hạn:</strong> bấm <em>Lên lại kế hoạch</em> để xếp lại từng việc; mỗi lựa chọn cho biết ngày đó đã có bao nhiêu việc. Phím <kbd>1</kbd>–<kbd>4</kbd> chọn nhanh.</li>
           <li><strong>Tìm không cần dấu:</strong> gõ "hop" cũng ra "Họp". Bắt đầu bằng <code>#</code> để chỉ tìm theo nhãn.</li>
@@ -338,6 +338,25 @@
     </div>
     <div class="dlg-actions">
       <button type="submit" value="ok" class="cbtn cbtn-pri">Đóng</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="unlockDialog" aria-labelledby="unlockHeading" aria-describedby="unlockHint">
+  <form id="unlockForm" class="dlg" autocomplete="off">
+    <h2 id="unlockHeading">Mở khóa việc</h2>
+    <p id="unlockHint" class="dlg-note">Nhập đúng hai ô để mở khóa. Việc vẫn chưa hoàn thành.</p>
+    <div class="cf-fld">
+      <label for="unlockPhrase">Nhập cụm từ: <strong id="unlockExpectedPhrase"></strong></label>
+      <input type="text" id="unlockPhrase" required autofocus>
+    </div>
+    <div class="cf-fld">
+      <label for="unlockTitle">Nhập tên việc: <strong id="unlockExpectedTitle"></strong></label>
+      <textarea id="unlockTitle" rows="2" required></textarea>
+    </div>
+    <div class="dlg-actions">
+      <button type="button" id="unlockCancel" class="cbtn">Hủy</button>
+      <button type="submit" id="unlockSubmit" class="cbtn cbtn-pri" disabled>Mở khóa</button>
     </div>
   </form>
 </dialog>

@@ -110,7 +110,7 @@ export async function migrateIfNeeded(now = Date.now()): Promise<MigrationResult
     if (tags.length === 0) {
       tags = seedDefaultSyncTags();
       if (dbAvailable) {
-        await saveAllToIdb({ ...state, tags });
+        await saveAllToIdb({ ...state, tags }, state);
       }
     }
     return {
@@ -181,7 +181,7 @@ export async function migrateIfNeeded(now = Date.now()): Promise<MigrationResult
     tombs: mergedTombs,
     tags: mergedTags,
     meta: mergedMeta,
-  });
+  }, state);
 
   if (!note && mergedItems.length > 0 && itemSources.length > 0 && state.items.length === 0) {
     note = [`Đã chuyển ${mergedItems.length} deadline sang kho lưu trữ mới.`, false];

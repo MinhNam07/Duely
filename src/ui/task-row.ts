@@ -517,6 +517,7 @@ export function renderDenseRow(
             type: "checkbox",
             class: "chk",
             checked: it.done,
+            disabled: it.locked,
             "aria-label": "Hoàn thành: " + it.title,
             onchange: (e: Event) => ctx.ctrl.toggleDone(it.id, (e.target as HTMLInputElement).checked),
           }),
@@ -530,6 +531,7 @@ export function renderDenseRow(
         it.time ? el("span", { class: "dtm", text: it.time }) : null,
         it.priority === "urgent" && !it.done ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
         el("span", { class: "dttl", text: it.title }),
+        it.locked ? el("span", { class: "dlock", role: "img", "aria-label": "Đã khóa", title: "Đã khóa" }, svgIcon("lock", 14)) : null,
       ),
       !showDate && !b && !it.tag && !it.startDate && !progress && !it.recurrence
         ? null
@@ -579,12 +581,13 @@ export function renderDenseRow(
             !it.done
               ? el("button", {
                   type: "button",
-                  class: "micro",
-                  title: "+1 tuần (W)",
-                  "aria-label": "Dời 1 tuần: " + it.title,
-                  "aria-keyshortcuts": "W",
-                  text: "+1 tuần",
-                  onclick: () => ctx.ctrl.rescheduleItem(it.id, "plus7"),
+                  class: "micro task-lock",
+                  "aria-label": (it.locked ? "Mở khóa: " : "Khóa: ") + it.title,
+                  text: it.locked ? "Mở khóa" : "Khóa",
+                  onclick: (e: Event) => {
+                    if (it.locked) ctx.actions.openUnlock(it.id, e.currentTarget as HTMLElement);
+                    else ctx.ctrl.lockItem(it.id);
+                  },
                 })
               : null,
             el("button", {
@@ -602,6 +605,7 @@ export function renderDenseRow(
             el("button", {
               type: "button",
               class: "micro del",
+              disabled: it.locked,
               title: "Xóa (Del)",
               "aria-label": "Xóa: " + it.title,
               "aria-keyshortcuts": "Delete",

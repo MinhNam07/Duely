@@ -17,6 +17,7 @@ export interface DeadlineItem {
   tag: string;
   done: boolean;
   doneAt: number | null;
+  locked?: true;
   recurrence?: RecurrenceRule | null;
   subtasks?: Subtask[];
   updatedAt: number;

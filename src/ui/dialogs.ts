@@ -4,6 +4,7 @@ import {
   diff,
   fmtDM,
   longFmt,
+  matchesUnlockConfirmation,
   MAX_TAGS,
   normalizeHex,
   normalizeTagName,
@@ -15,12 +16,13 @@ import {
   TAG_MAX,
   tagKey,
   TITLE_MAX,
+  UNLOCK_PHRASE,
   validKey,
 } from "../../shared/logic";
 import type { Priority } from "../../shared/types";
 import { CALM_SWATCHES, colorSpecFromHex, varsForSpec } from "../core/color";
 import { attachTimeInputBehavior, openClockPicker, parseTypedTime, setTimeInvalid } from "./clock";
-import { $, captureFocus, el, isFocusVis, restoreDialogFocus, svgIcon } from "./dom";
+import { $, captureFocus, el, focusKey, isFocusVis, restoreDialogFocus, svgIcon } from "./dom";
 import { quickAddHints } from "./sidebar";
 import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect } from "./task-row";
 import type { UiContext } from "./ui-context";
@@ -685,6 +687,69 @@ export function initTagManagerDialog(ctx: UiContext, qaApi: QuickAddApi): TagMan
   };
 }
 
+export interface UnlockApi {
+  openUnlock(id: string, trigger: HTMLElement): void;
+  refresh(): void;
+}
+
+export function initUnlockDialog(ctx: UiContext): UnlockApi {
+  const dialog = $<HTMLDialogElement>("unlockDialog");
+  const form = $<HTMLFormElement>("unlockForm");
+  const phrase = $<HTMLInputElement>("unlockPhrase");
+  const title = $<HTMLTextAreaElement>("unlockTitle");
+  const submit = $<HTMLButtonElement>("unlockSubmit");
+  const expected = $("unlockExpectedTitle");
+  $("unlockExpectedPhrase").textContent = UNLOCK_PHRASE;
+  let id: string | null = null;
+  let rowKey: string | null = null;
+
+  function refresh(): void {
+    if (!dialog.open) return;
+    const state = ctx.ctrl.getState();
+    const it = state.items.find(item => item.id === id);
+    if (state.readonly || !it?.locked) {
+      dialog.close();
+      return;
+    }
+    expected.textContent = it.title;
+    submit.disabled = !matchesUnlockConfirmation(it.title, phrase.value, title.value);
+  }
+
+  form.addEventListener("input", refresh);
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    if (id && ctx.ctrl.unlockItem(id, phrase.value, title.value)) dialog.close();
+    else refresh();
+  });
+  $("unlockCancel").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    id = null;
+    const row = rowKey ? document.querySelector(rowKey) : null;
+    rowKey = null;
+    for (const target of [row?.querySelector<HTMLElement>(".task-lock"), row?.querySelector<HTMLElement>(".dmore"),
+      document.querySelector<HTMLElement>("#dayDetailDialog[open] #dayDlgClose"), $("btnNew"), $("dockNew")]) {
+      if (target && isFocusVis(target)) {
+        target.focus({ preventScroll: true });
+        break;
+      }
+    }
+  });
+
+  return {
+    refresh,
+    openUnlock(itemId: string, trigger: HTMLElement): void {
+      const state = ctx.ctrl.getState();
+      if (dialog.open || state.readonly || !state.items.find(it => it.id === itemId)?.locked) return;
+      id = itemId;
+      rowKey = focusKey(trigger.closest("li.ditem"));
+      form.reset();
+      dialog.showModal();
+      refresh();
+      phrase.focus();
+    },
+  };
+}
+
 export interface ReplanApi {
   openReplan: (trigger?: HTMLElement | null) => void;
   recolorReplanTags: () => void;
@@ -711,11 +776,9 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
     return n + " việc" + (n >= DAY_LOAD_HEAVY ? " · đã nhiều" : "");
   }
 
-  function rpAct(action: "move" | "done" | "drop" | "skip", date?: string): void {
-    const it = rpCurrent();
-    if (!it) return;
-    ctx.ctrl.replanStep(it.id, action, date);
-    rp.idx++;
+  function rpAct(id: string, updatedAt: number, action: "move" | "done" | "drop" | "skip", date?: string): void {
+    const current = rpCurrent();
+    if (current?.id === id && current.updatedAt === updatedAt && ctx.ctrl.replanStep(id, action, date)) rp.idx++;
     renderReplan(true);
   }
 
@@ -748,7 +811,7 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
           type: "button",
           class: "rp-opt" + (n >= DAY_LOAD_HEAVY ? " heavy" : ""),
           "aria-keyshortcuts": String(i + 1),
-          onclick: () => rpAct("move", o.date),
+          onclick: () => rpAct(it.id, it.updatedAt, "move", o.date),
         },
         el("span", { class: "rp-opt-top" }, el("strong", { text: o.label }), el("kbd", { text: String(i + 1) })),
         el("span", { class: "rp-opt-date", text: shortDow(o.date) + " " + fmtDM(o.date) }),
@@ -784,7 +847,11 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
         type: "button",
         class: "rp-rest",
         text: "Dời cả " + restCount + " việc còn lại sang hôm nay" + suffix,
-        onclick: rpMoveRestToday,
+        onclick: () => {
+          const current = rpCurrent();
+          if (current?.id === it.id && current.updatedAt === it.updatedAt) rpMoveRestToday();
+          else renderReplan(true);
+        },
       });
     }
 
@@ -803,6 +870,7 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
           el("span", { text: "Hạn cũ: " + longFmt(it.date) + (it.time ? " · " + it.time : "") }),
           el("span", { class: "rp-late", text: late > 0 ? "đã qua " + late + " ngày" : "đã qua giờ" }),
           it.priority === "urgent" ? el("span", { class: "pill-urg", text: "Gấp" }) : null,
+          it.locked ? el("span", { text: "Đã khóa" }) : null,
           it.tag
             ? el("span", {
                 class: "dtag",
@@ -821,7 +889,7 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
           class: "rp-custom",
           onsubmit: (e: Event) => {
             e.preventDefault();
-            if (validKey(custom.value)) rpAct("move", custom.value);
+            if (validKey(custom.value)) rpAct(it.id, it.updatedAt, "move", custom.value);
           },
         },
         custom,
@@ -831,9 +899,9 @@ export function initReplanDialog(ctx: UiContext): ReplanApi {
       el(
         "div",
         { class: "rp-alt" },
-        el("button", { type: "button", class: "cbtn", onclick: () => rpAct("done") }, svgIcon("check", 14), "Đã xong rồi"),
-        el("button", { type: "button", class: "cbtn", text: "Không làm nữa", onclick: () => rpAct("drop") }),
-        el("button", { type: "button", class: "cbtn", text: "Để sau", onclick: () => rpAct("skip") }),
+        el("button", { type: "button", class: "cbtn", disabled: it.locked, onclick: () => rpAct(it.id, it.updatedAt, "done") }, svgIcon("check", 14), "Đã xong rồi"),
+        el("button", { type: "button", class: "cbtn", disabled: it.locked, text: "Không làm nữa", onclick: () => rpAct(it.id, it.updatedAt, "drop") }),
+        el("button", { type: "button", class: "cbtn", text: "Để sau", onclick: () => rpAct(it.id, it.updatedAt, "skip") }),
       ),
     ];
     if (restBtn) bodyChildren.push(restBtn);

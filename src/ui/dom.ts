@@ -17,6 +17,7 @@ export type IconName =
   | "forward"
   | "pencil"
   | "trash"
+  | "lock"
   | "more";
 
 export function $<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -82,6 +83,7 @@ const ICON_PATHS: Record<IconName, string[]> = {
   forward: ["M5 12h14", "M13 6l6 6-6 6"],
   pencil: ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"],
   trash: ["M3 6h18", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2", "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6", "M10 11v6", "M14 11v6"],
+  lock: ["M7 10V7a5 5 0 0 1 10 0v3", "M5 10h14v11H5z", "M12 14v3"],
   more: ["M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z", "M19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2z"],
 };
 
@@ -233,15 +235,14 @@ export function applyFocus(): void {
   const list = refocus;
   refocus = null;
   for (const s of list) {
-    let node: HTMLElement | null = null;
     try {
-      node = document.querySelector<HTMLElement>(s);
+      for (const node of document.querySelectorAll<HTMLElement>(s)) {
+        if (node.matches(":disabled") || !isFocusVis(node)) continue;
+        node.focus();
+        if (document.activeElement === node) return;
+      }
     } catch {
-      node = null;
-    }
-    if (node && node.getClientRects().length > 0) {
-      node.focus();
-      return;
+      continue;
     }
   }
 }

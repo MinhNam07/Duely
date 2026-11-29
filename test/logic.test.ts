@@ -19,6 +19,29 @@ const item = (o: Partial<DeadlineItem> = {}): DeadlineItem => ({
 });
 
 describe("shared/logic", () => {
+  it("JSON v2 chỉ giữ locked: true cho việc chưa xong", () => {
+    for (const locked of [true, false, "true", 1, undefined]) {
+      for (const done of [true, false]) {
+        const raw = { ...item(), done, locked };
+        const cleaned = DL.cleanItem(raw);
+        const imported = DL.parseImport(JSON.parse(JSON.stringify({ version: 2, items: [raw] }))).items[0];
+        expect(imported).toEqual(cleaned);
+        if (!done && locked === true) expect(imported.locked).toBe(true);
+        else expect(imported).not.toHaveProperty("locked");
+      }
+    }
+  });
+  it("xác nhận chỉ trim hai đầu, không bỏ dấu, gộp khoảng trắng hay đổi hoa thường", () => {
+    const phrase = "xác nhận đã làm xong";
+    const matches = (p: string, t: string) => DL.matchesUnlockConfirmation("Hủy gói ChatGPT", p, t);
+    expect(matches(` ${phrase} `, " Hủy gói ChatGPT ")).toBe(true);
+    expect(matches(phrase, "Hủy gói Chatgpt")).toBe(false);
+    expect(matches("xac nhan da lam xong", "Hủy gói ChatGPT")).toBe(false);
+    expect(matches("xác nhận  đã làm xong", "Hủy gói ChatGPT")).toBe(false);
+    expect(DL.matchesUnlockConfirmation("Dòng 1\r\nDòng 2", phrase, "Dòng 1\nDòng 2")).toBe(true);
+    expect(DL.matchesUnlockConfirmation("Dòng 1\nDòng 2", phrase, "Dòng 1 Dòng 2")).toBe(false);
+    expect(DL.matchesUnlockConfirmation("Dòng 1\nDòng 2", phrase, "Dòng 1\n Dòng 2")).toBe(false);
+  });
   describe("recurrence", () => {
     it.each([
       ["2026-12-31", "daily", "2027-01-01"],
@@ -294,12 +317,17 @@ describe("shared/logic", () => {
     );
     expect(t).toEqual({ a: now - 1000 });
     expect(DL.cleanTombs(null)).toEqual({});
-    const r = DL.trackDeletes(["a", "b"], [item({ id: "a" })], {}, now);
+    const before = [item({ id: "a" }), item({ id: "b", updatedAt: now })];
+    const r = DL.trackDeletes(before, [before[0]], {}, now);
     expect(r.tombs).toEqual({ b: now });
-    const u = DL.trackDeletes(["a"], [item({ id: "a" }), item({ id: "b", updatedAt: 5 })], r.tombs, now + 10);
+    const u = DL.trackDeletes([before[0]], [before[0], item({ id: "b", updatedAt: 5 })], r.tombs, now + 10);
     expect(u.tombs).toEqual({});
     expect(u.items[1].updatedAt).toBe(now + 10);
     expect(u.items[0].updatedAt).toBe(NOW);
+    const fastDelete = DL.trackDeletes([item({ id: "b", updatedAt: now + 2 })], [], {}, now);
+    expect(fastDelete.tombs.b).toBe(now + 2);
+    const fastUndo = DL.trackDeletes([], [item({ id: "b", updatedAt: now + 2 })], fastDelete.tombs, now);
+    expect(fastUndo.items[0].updatedAt).toBeGreaterThan(fastDelete.tombs.b);
   });
 
   it("mergeItems với bia mộ: xóa lan truyền, không hồi sinh, giao hoán, lũy đẳng", () => {

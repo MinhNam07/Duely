@@ -19,6 +19,8 @@ export interface IdbStateSnapshot {
   meta: LocalMeta;
 }
 
+export type ItemBaseline = Pick<IdbStateSnapshot, "items" | "tombs">;
+
 interface TombRecord {
   id: string;
   deletedAt: number;
@@ -31,6 +33,12 @@ interface MetaRecord {
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 let writeChain: Promise<void> = Promise.resolve();
+// Accessed only inside the serial write queue. Keep the original comparison
+// version and latest intent per changed ID until a transaction commits.
+const pendingItems = new Map<string, {
+  prev: DeadlineItem | undefined; prevTomb: number | undefined;
+  item: DeadlineItem | undefined; tomb: number | undefined;
+}>();
 
 // Fallback RAM nếu trình duyệt chặn cả IndexedDB lẫn localStorage
 const memoryFallback: IdbStateSnapshot = {
@@ -115,6 +123,7 @@ export function openIdb(): Promise<IDBDatabase | null> {
 export function resetIdbCacheForTest(): void {
   dbPromise = null;
   writeChain = Promise.resolve();
+  pendingItems.clear();
 }
 
 export async function readLegacyKv(): Promise<LegacyKvData | null> {
@@ -220,27 +229,102 @@ function enqueueWrite(task: () => Promise<void>): Promise<boolean> {
   return run.then(() => ok);
 }
 
-export function saveItemsAndTombs(items: DeadlineItem[], tombs: TombMap): Promise<boolean> {
-  memoryFallback.items = items.map(it => ({ ...it }));
-  memoryFallback.tombs = { ...tombs };
+function stageItems(next: ItemBaseline, base: ItemBaseline): void {
+  const before = new Map(base.items.map(it => [it.id, it]));
+  const after = new Map(next.items.map(it => [it.id, it]));
+  const ids = new Set([...before.keys(), ...after.keys(), ...Object.keys(base.tombs), ...Object.keys(next.tombs)]);
+  for (const id of ids) {
+    const prev = before.get(id);
+    const item = after.get(id);
+    const prevTomb = base.tombs[id];
+    const tomb = next.tombs[id];
+    if (prevTomb === tomb && (prev === item || JSON.stringify(prev) === JSON.stringify(item))) continue;
+    const pending = pendingItems.get(id);
+    if (pending) {
+      pending.item = item;
+      pending.tomb = tomb;
+    } else {
+      pendingItems.set(id, { prev, prevTomb, item, tomb });
+    }
+  }
+}
+
+// IDB key order also determines which equally old records loadIdbState keeps.
+async function pruneTombs(store: IDBObjectStore, now: number): Promise<TombMap> {
+  const rows: TombRecord[] = await requestToPromise(store.getAll());
+  const retained = cleanTombs(Object.fromEntries(rows.map(row => [row.id, row.deletedAt])), now);
+  for (const { id } of rows) if (!Object.hasOwn(retained, id)) store.delete(id);
+  return retained;
+}
+
+async function writeItems(tx: IDBTransaction, replacement?: ItemBaseline): Promise<void> {
+  const items = tx.objectStore("items");
+  const tombs = tx.objectStore("tombs");
+  const now = Date.now();
+  if (replacement) {
+    items.clear();
+    tombs.clear();
+    for (const item of replacement.items) items.put(item);
+    for (const [id, deletedAt] of Object.entries(replacement.tombs)) tombs.put({ id, deletedAt });
+    await pruneTombs(tombs, now);
+    return;
+  }
+  const retained = await pruneTombs(tombs, now);
+  let tombWritten = false;
+  const writes: Promise<void>[] = [];
+  for (const [id, { prev, prevTomb, item, tomb }] of pendingItems) {
+    writes.push(requestToPromise<DeadlineItem | undefined>(items.get(id)).then(stored => {
+      const deleted = Object.hasOwn(retained, id) ? retained[id] : undefined;
+      if (deleted !== prevTomb || JSON.stringify(stored) !== JSON.stringify(prev)) {
+        // Concurrent changes use LWW; tombstones win ties. Without a conflict,
+        // normal undo may intentionally restore an older snapshot.
+        const storedTime = Math.max(stored?.updatedAt ?? -1, deleted ?? -1);
+        const nextTime = Math.max(item?.updatedAt ?? -1, tomb ?? -1);
+        if (storedTime > nextTime || (storedTime === nextTime && tomb !== nextTime)) return;
+      }
+      if (item) items.put(item);
+      else items.delete(id);
+      if (tomb !== undefined && tomb !== deleted) {
+        tombs.put({ id, deletedAt: tomb });
+        tombWritten = true;
+      } else if (tomb === undefined && deleted !== undefined) tombs.delete(id);
+    }));
+  }
+  await Promise.all(writes);
+  if (tombWritten) await pruneTombs(tombs, now);
+}
+
+function enqueueItemWrite(next: ItemBaseline, base: ItemBaseline | "replace", all?: IdbStateSnapshot): Promise<boolean> {
+  memoryFallback.items = next.items.map(it => ({ ...it }));
+  memoryFallback.tombs = { ...next.tombs };
   return enqueueWrite(async () => {
+    // A destructive replacement applies only to this transaction. On failure,
+    // subsequent ordinary writes retry only their uncommitted per-ID changes.
+    if (base !== "replace") stageItems(next, base);
     const db = await openIdb();
     if (!db) return;
-    await withTimeout(
-      (async () => {
-        const tx = db.transaction(["items", "tombs"], "readwrite");
-        const itemStore = tx.objectStore("items");
-        const tombStore = tx.objectStore("tombs");
-        itemStore.clear();
-        for (const it of items) itemStore.put(it);
-        tombStore.clear();
-        for (const [id, deletedAt] of Object.entries(tombs)) {
-          tombStore.put({ id, deletedAt } satisfies TombRecord);
-        }
-        await txDone(tx);
-      })(),
-    );
+    const stores = all ? ["items", "tombs", "tags", "meta"] : ["items", "tombs"];
+    const tx = db.transaction(stores, "readwrite");
+    const done = txDone(tx);
+    try {
+      if (all) {
+        const tags = tx.objectStore("tags");
+        tags.clear();
+        for (const t of all.tags) tags.put(t);
+        tx.objectStore("meta").put({ key: "localMeta", value: { ...all.meta } } satisfies MetaRecord);
+      }
+      await withTimeout(Promise.all([done, writeItems(tx, base === "replace" ? next : undefined)]));
+    } catch (err) {
+      try { tx.abort(); } catch { /* already finished */ }
+      void done.catch(() => {});
+      throw err;
+    }
+    pendingItems.clear();
   });
+}
+
+export function saveItemsAndTombs(items: DeadlineItem[], tombs: TombMap, base: ItemBaseline | "replace"): Promise<boolean> {
+  return enqueueItemWrite({ items, tombs }, base);
 }
 
 export function saveTagsToIdb(tags: TagSyncEntry[]): Promise<boolean> {
@@ -286,32 +370,8 @@ export function saveMetaToIdb(meta: LocalMeta): Promise<boolean> {
   });
 }
 
-export function saveAllToIdb(snapshot: IdbStateSnapshot): Promise<boolean> {
-  memoryFallback.items = snapshot.items.map(it => ({ ...it }));
-  memoryFallback.tombs = { ...snapshot.tombs };
+export function saveAllToIdb(snapshot: IdbStateSnapshot, base: ItemBaseline): Promise<boolean> {
   memoryFallback.tags = snapshot.tags.map(t => ({ ...t }));
   memoryFallback.meta = { ...snapshot.meta };
-  return enqueueWrite(async () => {
-    const db = await openIdb();
-    if (!db) return;
-    await withTimeout(
-      (async () => {
-        const tx = db.transaction(["items", "tombs", "tags", "meta"], "readwrite");
-        const itemStore = tx.objectStore("items");
-        const tombStore = tx.objectStore("tombs");
-        const tagStore = tx.objectStore("tags");
-        const metaStore = tx.objectStore("meta");
-        itemStore.clear();
-        for (const it of snapshot.items) itemStore.put(it);
-        tombStore.clear();
-        for (const [id, deletedAt] of Object.entries(snapshot.tombs)) {
-          tombStore.put({ id, deletedAt } satisfies TombRecord);
-        }
-        tagStore.clear();
-        for (const t of snapshot.tags) tagStore.put(t);
-        metaStore.put({ key: "localMeta", value: { ...snapshot.meta } } satisfies MetaRecord);
-        await txDone(tx);
-      })(),
-    );
-  });
+  return enqueueItemWrite(snapshot, base, snapshot);
 }

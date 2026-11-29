@@ -22,7 +22,7 @@ export class HttpError extends Error {
 
 let cachedClient: Client | null = null;
 let cachedConfigKey = "";
-let schemaReady: Promise<void> | null = null;
+const schemaReady = new WeakMap<Client, Promise<void>>();
 
 export function getDbConfig(): { url: string; authToken?: string } | null {
   const url = process.env.TURSO_DATABASE_URL?.trim();
@@ -40,21 +40,20 @@ export function getDbClient(): Client | null {
   if (!cachedClient || cachedConfigKey !== key) {
     cachedClient = createClient(cfg);
     cachedConfigKey = key;
-    schemaReady = null;
   }
   return cachedClient;
 }
 
 export async function ensureSchema(db: Client): Promise<void> {
-  if (!schemaReady) {
-    const isLocalFile = getDbConfig()?.url.startsWith("file:") ?? false;
-    schemaReady = (async () => {
-      if (isLocalFile) {
+  let ready = schemaReady.get(db);
+  if (!ready) {
+    ready = (async () => {
+      if (db.protocol === "file") {
         await db.execute("PRAGMA journal_mode = WAL");
         await db.execute("PRAGMA busy_timeout = 3000");
       }
-      await db.batch(
-        [
+      await withWriteTxRetry(db, async tx => {
+        await tx.batch([
           `CREATE TABLE IF NOT EXISTS items (
             id TEXT PRIMARY KEY,
             title TEXT NOT NULL,
@@ -65,6 +64,7 @@ export async function ensureSchema(db: Client): Promise<void> {
             tag TEXT NOT NULL DEFAULT '',
             done INTEGER NOT NULL DEFAULT 0,
             done_at INTEGER,
+            locked INTEGER NOT NULL DEFAULT 0,
             updated_at INTEGER NOT NULL
           )`,
           `CREATE TABLE IF NOT EXISTS item_tombs (
@@ -82,15 +82,19 @@ export async function ensureSchema(db: Client): Promise<void> {
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
           )`,
-        ],
-        "write",
-      );
+        ]);
+        const columns = await tx.execute("PRAGMA table_info(items)");
+        if (!columns.rows.some(row => row.name === "locked")) {
+          await tx.execute("ALTER TABLE items ADD COLUMN locked INTEGER NOT NULL DEFAULT 0");
+        }
+      });
     })().catch(err => {
-      schemaReady = null;
+      schemaReady.delete(db);
       throw err;
     });
+    schemaReady.set(db, ready);
   }
-  return schemaReady;
+  return ready;
 }
 
 function isBusyError(err: unknown): boolean {

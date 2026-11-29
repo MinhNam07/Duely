@@ -304,6 +304,13 @@ export function normalizeHex(c: unknown): string | null {
 
 export const validHex = (c: unknown): boolean => normalizeHex(c) !== null;
 
+export const UNLOCK_PHRASE = "xác nhận đã làm xong";
+
+export function matchesUnlockConfirmation(taskTitle: string, phrase: string, title: string): boolean {
+  // A textarea exposes CRLF and CR as LF; all other internal characters stay exact.
+  return phrase.trim() === UNLOCK_PHRASE && title.trim().replace(/\r\n?/g, "\n") === taskTitle.trim().replace(/\r\n?/g, "\n");
+}
+
 export function cleanItem(raw: unknown, now = Date.now()): DeadlineItem | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -337,6 +344,7 @@ export function cleanItem(raw: unknown, now = Date.now()): DeadlineItem | null {
     tag: typeof r.tag === "string" ? normalizeTagName(r.tag) : "",
     done,
     doneAt: done ? (epoch(r.doneAt) ?? updatedAt) : null,
+    ...(!done && r.locked === true ? { locked: true as const } : {}),
     recurrence: r.recurrence === "daily" || r.recurrence === "weekly" || r.recurrence === "monthly" || r.recurrence === "weekdays" ? r.recurrence : null,
     ...(subtasks.length ? { subtasks } : {}),
     updatedAt,
@@ -716,7 +724,7 @@ export function mergeTombs(a?: TombMap | null, b?: TombMap | null): TombMap {
 // So danh sách trước/sau một thao tác: id biến mất → thêm bia mộ; id xuất hiện lại (vd. Hoàn tác)
 // → bỏ bia mộ và nâng updatedAt để bản khôi phục thắng bia mộ ở máy khác.
 export function trackDeletes(
-  prevIds: Iterable<string>,
+  previous: Iterable<DeadlineItem>,
   list: DeadlineItem[],
   tombs: TombMap,
   now = Date.now(),
@@ -725,11 +733,15 @@ export function trackDeletes(
   const cur = new Set<string>();
   const items = list.map(it => {
     cur.add(it.id);
-    if (out[it.id] === undefined) return it;
+    const deletedAt = out[it.id];
+    if (deletedAt === undefined) return it;
     delete out[it.id];
-    return it.updatedAt > now ? it : { ...it, updatedAt: now };
+    const updatedAt = Math.max(now, deletedAt + 1, it.updatedAt);
+    return it.updatedAt === updatedAt ? it : { ...it, updatedAt };
   });
-  for (const id of prevIds) if (!cur.has(id) && out[id] === undefined) out[id] = now;
+  for (const { id, updatedAt } of previous) {
+    if (!cur.has(id) && out[id] === undefined) out[id] = Math.max(now, updatedAt);
+  }
   return { items, tombs: out };
 }
 

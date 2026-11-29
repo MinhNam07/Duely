@@ -13,7 +13,9 @@ Cập nhật lần cuối: 2026-11-28
 - Việc có giờ 24h, nhãn, mức gấp, checklist và lặp ngày/tuần/tháng/ngày làm việc. Hoàn thành việc lặp tạo kỳ kế tiếp và giữ checklist con.
 - Nhập thông minh ở cả hai form thêm: nhận diện ngày, giờ, nhãn có sẵn, gấp và chu kỳ tiếng Việt; có chip gợi ý. Nhãn ở Chi tiết ngày và Quick-Add chọn bằng chip, không có ô nhập tự do; giữ Quản lý nhãn.
 - Danh sách việc hiện đủ kết quả theo bộ lọc khi đổi ngày; giữ `7 ngày tới`, `Chưa xong`, `Đã xong`, lọc nhãn và tìm kiếm. Việc quá hạn ở mục riêng, có Lên lại kế hoạch.
-- Thao tác `+1 ngày` (phím `M`) tính từ hạn hiện tại của việc, giữ độ dài khoảng nếu có. `+1 tuần` giữ hành vi cũ.
+- Thao tác `+1 ngày` (phím `M`) tính từ hạn hiện tại, giữ độ dài khoảng. Trong thiết kế khóa đã duyệt, `+1 tuần` chỉ giữ trong Lên lại kế hoạch; bỏ nút trên dòng và phím `W` (trước: giữ nút và phím tắt; đổi ngày 2026-11-29).
+- Khóa việc (đã triển khai và kiểm tra cục bộ): nút `Khóa` thay `+1 tuần` trên dòng; hiện ổ khóa cạnh tên. Chặn tick/xóa từ dòng, phím tắt và Lên lại kế hoạch; vẫn cho sửa tên, dời hạn và làm checklist. Lưu khóa cùng việc, kể cả offline và qua đồng bộ. Mở khóa yêu cầu nhập `xác nhận đã làm xong` và đúng tên việc (bỏ khoảng trắng hai đầu); Hủy/Esc không đổi trạng thái. Xác nhận chỉ mở khóa, không tự tick hay xóa.
+- Đã duyệt triển khai [kế hoạch khóa việc](../docs/superpowers/plans/2026-11-29-task-lock.md), gồm lưu offline và kiểm migration SQLite bằng file tạm; không deploy hoặc chạy migration trên dữ liệu thật.
 - Link `#plan=` chỉ xem. Xuất JSON v2, nhập v1/v2 (Gộp hoặc Thay thế, giữ tombstone), xuất `.ics` theo `Asia/Ho_Chi_Minh`.
 
 ## Thiết kế
