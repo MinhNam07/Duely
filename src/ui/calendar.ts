@@ -196,7 +196,7 @@ function renderMonthCells(
     if (r && k === r[0]) cls.push("rng-start");
     if (r && k === r[1]) cls.push("rng-end");
 
-    const rowEls = list.slice(0, 3).map((it) => {
+    const rowEls = list.slice(0, 3).map((it, index) => {
       const ov = !it.done && isOverdue(it, s.T, s.NOW);
       const urg = it.priority === "urgent" && !it.done;
       const sp = it.startDate ? spanInfo(it, k) : null;
@@ -222,6 +222,7 @@ function renderMonthCells(
         spanTag ? el("span", { class: "c-span-idx", text: spanTag }) : null,
         urg ? el("span", { class: "gp", text: "Gấp" }) : null,
         ov && it.tag ? el("span", { class: "tdot" }) : null,
+        index === 0 && list.length > 1 ? el("span", { class: "c-row-more", text: "+" + (list.length - 1) }) : null,
       );
     });
 

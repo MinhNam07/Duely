@@ -807,6 +807,7 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 .c-row .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--t-dot); flex: none; }
 .c-row .tm { font-size: var(--fs-xs); font-weight: 700; flex: none; color: var(--ink); }
 .c-row .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; font-weight: 600; }
+.c-row-more { display: none; }
 .c-row .gp {
   flex: none;
   font-size: var(--fs-xs);
@@ -2013,14 +2014,17 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
   }
 }
 
-/* Phone < 600px: compact cells (dots + overdue badge only) */
+/* Phone < 600px: first deadline strip and overdue badge */
 @media (max-width: 599.98px) {
   .cell { min-height: 52px; padding: 4px 3px 5px; }
   .c-head { gap: 2px; min-width: 0; }
   .c-num { min-width: 18px; height: 19px; padding: 0 2px; }
   .c-ov { padding: 0 2px; white-space: nowrap; }
-  .c-rows { display: none; }
-  .c-dots { max-width: 100%; overflow: hidden; }
+  .c-rows { display: flex; margin-top: auto; }
+  .c-dots { display: none; }
+  .c-row { gap: 2px; padding: 1px 2px; }
+  .c-row .tm, .c-row .gp, .c-row .tdot, .c-row .c-span-idx, .c-row svg { display: none; }
+  .c-row-more { display: block; flex: none; }
   dialog.qa-sheet { max-width: none; }
   .year-grid { grid-template-columns: 1fr; }
   .ycell { min-height: 44px; justify-content: center; }
