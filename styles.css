@@ -731,6 +731,11 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 /* Ngày nghỉ lễ: nền san hô cả ô; nền khoảng ngày (.rng) và viền chọn (.sel) bên dưới vẫn thắng. */
 .cell.hol-off, .month-face.hol-off { background: var(--hol-wash); }
 :is(.cell, .month-face).hol-off:not(.today) .c-num { color: var(--hol); }
+/* Ô thuộc tháng khác vẫn nhạt đi như phần còn lại: nền lễ pha nền ô ngoài tháng, chữ về màu mờ. */
+.cell.other.hol-off, .month-face.other.hol-off { background: color-mix(in srgb, var(--hol-wash) 50%, var(--cell-other)); }
+:is(.cell, .month-face).other.hol-off:not(.today) .c-num,
+:is(.cell, .month-face).other .c-lunar.is-accent,
+:is(.cell, .month-face).other .c-hol-off { color: var(--faint-text); }
 .cell.rng, .cell.rng:hover, .month-face.rng { background: var(--blue-wash); }
 :is(.cell, .month-face).sel { box-shadow: inset 0 0 0 2px var(--blue); z-index: 2; }
 :is(.cell, .month-face).rng-start::before, :is(.cell, .month-face).rng-end::after,
@@ -960,6 +965,9 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 .ycell.has-span { background: var(--hover); }
 .ycell.hol-off { background: var(--hol-wash); }
 .ycell.hol-off:not(.today) .ynum { color: var(--hol); }
+/* Ngày lễ có việc kéo dài: giữ dấu kéo dài bằng một dải nền --hover ở đáy ô. */
+.ycell.hol-off.has-span { background-image: linear-gradient(var(--hover), var(--hover)); background-size: 100% 40%; background-position: bottom; background-repeat: no-repeat; }
+.ycell.hol-off.has-span.rng { background-image: none; }
 .ycell.rng, .ycell.rng:hover { background: var(--blue-wash); }
 .ycell.rng-start, .ycell.rng-end { background: var(--blue-wash); }
 .ycell.sel { box-shadow: inset 0 0 0 1.5px var(--blue); border-color: var(--blue); z-index: 1; }
