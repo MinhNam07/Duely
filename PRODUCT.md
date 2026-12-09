@@ -26,7 +26,9 @@ Personal deadline tracker on a calendar ("Điều Phối · Calm Workspace"): sw
 - Data safety (2026-11-27): deletions leave tombstones so a delete propagates through Xuất/Nhập and a deleted item is never resurrected by a merge; `Hoàn tác` beats its tombstone. Duely requests `storage.persist()`; shows `Sao lưu lần cuối` and reminds to back up after 14 days.
 - Calendar export (2026-11-27): `.ics` (VEVENT + VALARM, time zone Asia/Ho_Chi_Minh) for the phone/desktop calendar app; on phones the file goes through the Web Share sheet.
 - Theme (2026-11-27): `Sáng` / `Tối` / `Tự động` (follows the OS), no color flash on load.
-- Install (2026-11-27): Add-to-Home-Screen guidance on iOS, native install prompt on Chromium; manifest shortcuts `?action=new` / `?action=today`; `share_target` on Android.- Still out of scope unless re-requested: lunar calendar, public holidays, week view.
+- Install (2026-11-27): Add-to-Home-Screen guidance on iOS, native install prompt on Chromium; manifest shortcuts `?action=new` / `?action=today`; `share_target` on Android.
+- Lịch âm & ngày lễ (2026-12-10): mọi ô lịch Tháng hiện ngày âm (tính trên máy theo giờ Việt Nam, offline); ngày nghỉ lễ tô nền san hô cả ô và ghi tên ở đáy ô, ngày kỷ niệm ghi chữ xám, ngày làm bù ghi `Làm bù`; lịch Năm tô ngày nghỉ; Chi tiết ngày có ngày âm đầy đủ (kèm năm can chi) và giới thiệu lễ. Ngày nghỉ theo bảng từng năm của khối công chức (Bộ Nội vụ) trong `shared/holidays-vn.ts`, ghi đè theo từng dịp; năm/dịp chưa có trong bảng chỉ tô ngày luật ấn định. **Mỗi năm cập nhật bảng sau khi Bộ Nội vụ công bố lịch nghỉ năm sau (thường tháng 9–10).** Ngày lễ không đi vào `.ics`, JSON, đồng bộ hay link chia sẻ.
+- Still out of scope unless re-requested: week view; tự chỉnh ngày nghỉ trong app.
 
 ## Evidence on Hand
 Implementation: `index.html`, `styles.css`, `src/main.ts`, `src/ui`, `src/sync`, `shared` and `api`. The command bar uses the Duely logo.
