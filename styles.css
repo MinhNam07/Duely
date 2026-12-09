@@ -958,6 +958,8 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 }
 .ycell:hover { background: var(--cell-hover); border-color: var(--edge); }
 .ycell.has-span { background: var(--hover); }
+.ycell.hol-off { background: var(--hol-wash); }
+.ycell.hol-off:not(.today) .ynum { color: var(--hol); }
 .ycell.rng, .ycell.rng:hover { background: var(--blue-wash); }
 .ycell.rng-start, .ycell.rng-end { background: var(--blue-wash); }
 .ycell.sel { box-shadow: inset 0 0 0 1.5px var(--blue); border-color: var(--blue); z-index: 1; }
@@ -1341,6 +1343,14 @@ li.ditem .micro { height: 24px; }
 .day-dlg-head button:active { transform: scale(.97); }
 #dayDlgClose { font-size: 14px; }
 .day-dlg .insp-rel { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--hover); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.day-dlg-lunar { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.day-dlg-hols[hidden] { display: none; }
+.day-dlg-hols { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.day-dlg-hol { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--item-bg); border: 1px solid var(--edge); }
+.day-dlg-hol-name { font-weight: 600; font-size: var(--fs-base); }
+.day-dlg-hol-kind { font-size: var(--fs-xs); font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--muted); }
+.day-dlg-hol-kind.is-off { background: var(--hol-wash); color: var(--hol); }
+.day-dlg-hol-note { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .day-dlg .insp-rel.past.ov { color: var(--ov); }
 .day-dlg-body { max-height: calc(85vh - 85px); padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
 .day-dlg-body.slide-next { animation: slide-from-right .16s ease-out; }

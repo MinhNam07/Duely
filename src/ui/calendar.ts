@@ -18,7 +18,8 @@ import { $, chevronIcon, el, isMobile, mqCompact, setRefocus, svgIcon, warnIcon 
 import type { UiContext } from "./ui-context";
 import { createWheelTrace } from "./wheel-trace";
 import { openDayDetail } from "./sidebar";
-import { dayHolidayView } from "./holiday-view";
+import { dayHolidayView, holidayAria } from "./holiday-view";
+import { holidaysOf, isOffDay } from "../../shared/holidays-vn";
 
 function dayTitles(list: ReturnType<typeof sortDay>): string {
   const titles: string[] = [];
@@ -81,6 +82,8 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
       if (list.length) cls.push("has-items");
       if (hasSpan) cls.push("has-span");
       if (info.overdue) cls.push("has-ov");
+      if (isOffDay(k)) cls.push("hol-off");
+      const hol = holidaysOf(k)[0];
 
       cells.push(
         el(
@@ -92,8 +95,10 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
             tabindex: k === focusKey ? "0" : "-1",
             "aria-label":
               longFmt(k) +
+              holidayAria(k) +
               (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
+            title: hol ? hol.name : false,
             "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
