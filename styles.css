@@ -22,6 +22,8 @@
   --urg-bd: #F1DDBF;
   --ok: #0D6E60;
   --ok-wash: #ECF7F3;
+  --hol: #B5402A;
+  --hol-wash: #FFEDE8;
   --r: 12px;
   --r-sm: 8px;
   --r-xs: 6px;
@@ -66,7 +68,7 @@
     --hover: #2A2A28; --hover-2: #32322F; --grid: #2A2A28; --edge: rgba(255, 255, 255, 0.08);
     --blue: #6AA8EC; --blue-wash: #1B2A3A; --blue-bd: #2B4A6B;
     --today: #F07A73; --ov: #EF7B74; --ov-wash: #3A2020; --ov-bd: #6B3330;
-    --urg: #E3A35A; --urg-wash: #352816; --urg-bd: #5E4521; --ok: #4CC3AE; --ok-wash: #15302B;
+    --urg: #E3A35A; --urg-wash: #352816; --urg-bd: #5E4521; --ok: #4CC3AE; --ok-wash: #15302B; --hol: #F08C76; --hol-wash: #3A211C;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
     --solid-blue: #2A6FBD; --solid-blue-hover: #2363A9; --solid-ov: #B83A35; --solid-ov-hover: #C9463F; --solid-today: #C7433D;
     --inv-bg: #E6E4DF; --inv-fg: #191918;
@@ -82,7 +84,7 @@
   --hover: #2A2A28; --hover-2: #32322F; --grid: #2A2A28; --edge: rgba(255, 255, 255, 0.08);
   --blue: #6AA8EC; --blue-wash: #1B2A3A; --blue-bd: #2B4A6B;
   --today: #F07A73; --ov: #EF7B74; --ov-wash: #3A2020; --ov-bd: #6B3330;
-  --urg: #E3A35A; --urg-wash: #352816; --urg-bd: #5E4521; --ok: #4CC3AE; --ok-wash: #15302B;
+  --urg: #E3A35A; --urg-wash: #352816; --urg-bd: #5E4521; --ok: #4CC3AE; --ok-wash: #15302B; --hol: #F08C76; --hol-wash: #3A211C;
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   --solid-blue: #2A6FBD; --solid-blue-hover: #2363A9; --solid-ov: #B83A35; --solid-ov-hover: #C9463F; --solid-today: #C7433D;
   --inv-bg: #E6E4DF; --inv-fg: #191918;
@@ -726,6 +728,9 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 .cell:hover { background: var(--cell-hover); }
 .cell.other, .month-face.other { background: var(--cell-other); color: var(--faint-text); }
 :is(.cell, .month-face).other .c-num { color: var(--faint-text); font-weight: 500; }
+/* Ngày nghỉ lễ: nền san hô cả ô; nền khoảng ngày (.rng) và viền chọn (.sel) bên dưới vẫn thắng. */
+.cell.hol-off, .month-face.hol-off { background: var(--hol-wash); }
+:is(.cell, .month-face).hol-off:not(.today) .c-num { color: var(--hol); }
 .cell.rng, .cell.rng:hover, .month-face.rng { background: var(--blue-wash); }
 :is(.cell, .month-face).sel { box-shadow: inset 0 0 0 2px var(--blue); z-index: 2; }
 :is(.cell, .month-face).rng-start::before, :is(.cell, .month-face).rng-end::after,
@@ -751,6 +756,14 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 .cal-center.is-dragging .cell { cursor: crosshair; -webkit-touch-callout: none; }
 
 .c-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.c-head-end { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.c-lunar { font-size: 11px; line-height: 1; color: var(--faint-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hol-off .c-lunar:not(.is-accent) { color: var(--muted); }
+.c-lunar.is-accent { color: var(--hol); font-weight: 700; }
+.c-hol { margin-top: auto; min-width: 0; font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-hol-off { color: var(--hol); font-weight: 600; }
+.c-hol-obs, .c-hol-work { color: var(--muted); font-weight: 500; }
+.c-hol-short { display: none; }
 .c-num {
   min-width: 24px;
   height: 24px;
@@ -2017,6 +2030,13 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 /* Phone < 600px: first deadline strip and overdue badge */
 @media (max-width: 599.98px) {
   .cell { min-height: 52px; padding: 4px 3px 5px; }
+  /* Hàng trên chật (~50px): bỏ chữ N tháng nhuận, thu !N còn !, tên lễ dùng bản ngắn. */
+  .c-lunar-leap, .c-ov-n { display: none; }
+  .c-head-end { gap: 2px; }
+  .c-head { order: -2; }
+  .c-hol { order: -1; margin-top: 0; }
+  .c-hol-full { display: none; }
+  .c-hol-short { display: inline; }
   .c-head { gap: 2px; min-width: 0; }
   .c-num { min-width: 18px; height: 19px; padding: 0 2px; }
   .c-ov { padding: 0 2px; white-space: nowrap; }
