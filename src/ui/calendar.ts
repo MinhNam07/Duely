@@ -259,12 +259,6 @@ function renderMonthCells(
           el(
             "span",
             { class: "c-head-end" },
-            el(
-              "span",
-              { class: "c-lunar" + (hv.lunar.accent ? " is-accent" : ""), "aria-hidden": "true" },
-              hv.lunar.text,
-              hv.lunar.leap ? el("span", { class: "c-lunar-leap", text: "N" }) : null,
-            ),
             info.overdue
               ? el("span", { class: "c-ov" }, "!", el("span", { class: "c-ov-n", text: info.overdue > 9 ? "9+" : String(info.overdue) }))
               : null,
@@ -314,14 +308,29 @@ function renderMonthCells(
               list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null,
             )
           : null,
-        hv.foot
-          ? el(
-              "span",
-              { class: "c-hol c-hol-" + hv.foot.kind, "aria-hidden": "true" },
-              el("span", { class: "c-hol-full", text: hv.foot.name }),
-              el("span", { class: "c-hol-short", text: hv.foot.short }),
-            )
-          : null,
+        el(
+          "span",
+          { class: "c-foot", "aria-hidden": "true" },
+          hv.foot
+            ? el(
+                "span",
+                { class: "c-hol c-hol-" + hv.foot.kind },
+                el("span", { class: "c-hol-full", text: hv.foot.name }),
+                el("span", { class: "c-hol-short", text: hv.foot.short }),
+              )
+            : null,
+          el(
+            "span",
+            {
+              // Mùng 1 hiển thị "1/M" (có dấu /), rằm là "15": tô khác màu nhau.
+              class:
+                "c-lunar" +
+                (hv.lunar.accent ? (hv.lunar.text.includes("/") ? " is-accent is-new" : " is-accent is-full") : ""),
+            },
+            hv.lunar.text,
+            hv.lunar.leap ? el("span", { class: "c-lunar-leap", text: "N" }) : null,
+          ),
+        ),
       ),
     );
   }
