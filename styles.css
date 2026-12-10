@@ -967,34 +967,37 @@ dialog.replan-dlg { width: min(480px, calc(100vw - 24px)); padding: 18px 20px 16
 .ydot.done { opacity: 0.35; }
 .ydot.span { width: 7px; border-radius: 2px; }
 
-.rtray { border-top: 1px solid var(--blue-bd); background: var(--blue-wash); padding: 12px 14px; display: grid; gap: 10px; }
+.rtray { border-top: 1px solid var(--blue-bd); background: var(--blue-wash); padding: 12px 14px; display: grid; gap: 10px; container: range-tray / inline-size; }
 .rtray[hidden] { display: none; }
-.rt-main { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; }
-.rt-slots { display: flex; align-items: stretch; gap: 6px; }
-.rt-slot { display: grid; grid-template-areas: "lbl lbl" "val yr"; justify-items: start; align-items: baseline; column-gap: 6px; min-width: 116px; padding: 6px 10px; border: 1px solid var(--blue-bd); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.rt-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "slots slots" "sum actions"; align-items: center; gap: 12px 16px; min-width: 0; }
+.rt-slots { grid-area: slots; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; gap: 6px; min-width: 0; }
+.rt-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lbl yr" "val val"; justify-items: start; align-items: baseline; column-gap: 6px; min-width: 0; min-height: 62px; padding: 8px 10px; border: 1px solid var(--blue-bd); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
 .rt-slot:hover:not(:disabled) { border-color: var(--blue); }
 .rt-slot:disabled { cursor: default; }
 .rt-slot[data-waiting="1"] { border-color: var(--blue); background: var(--blue-wash); outline: 1px solid var(--blue); }
 .rt-slot[data-waiting="1"] .rt-slot-val { color: var(--blue); }
 .rt-slot-lbl { grid-area: lbl; font: 600 var(--fs-xs)/1.2 var(--sans); color: var(--muted); }
-.rt-slot-val { grid-area: val; font: 650 var(--fs-sm)/1.3 var(--sans); }
+.rt-slot-val { grid-area: val; min-width: 0; overflow-wrap: anywhere; font: 650 var(--fs-lg)/1.3 var(--sans); }
 .rt-slot-yr { grid-area: yr; font-size: var(--fs-xs); color: var(--muted); }
 .rt-arrow { display: inline-flex; align-items: center; color: var(--blue); }
-.rt-sum { display: grid; gap: 2px; min-width: 0; }
-.rt-count { font: 700 var(--fs-xl)/1.1 var(--sans); letter-spacing: -0.015em; color: var(--blue); font-variant-numeric: tabular-nums; }
-.rt-count span { font: 600 var(--fs-sm)/1 var(--sans); color: var(--ink); letter-spacing: 0; }
-.rt-meta { font-size: var(--fs-xs); color: var(--muted); }
-.rt-sum.is-hint .rt-meta { font-size: var(--fs-sm); color: var(--ink); font-weight: 500; }
-.rt-incl { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--ink); cursor: pointer; }
-.rt-incl input { accent-color: var(--blue); margin: 0; }
-.rt-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-.rt-create { display: inline-flex; align-items: center; gap: 6px; }
-.rt-close { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.rt-sum { grid-area: sum; display: grid; gap: 2px; min-width: 0; }
+.rt-count { font: 700 2rem/1.1 var(--sans); letter-spacing: -0.015em; color: var(--blue); font-variant-numeric: tabular-nums; }
+.rt-count span { font: 600 var(--fs-md)/1 var(--sans); color: var(--ink); letter-spacing: 0; }
+.rt-meta { font-size: var(--fs-sm); color: var(--muted); }
+.rt-sum.is-hint .rt-meta { color: var(--ink); font-weight: 500; }
+.rt-actions { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.rt-create { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; white-space: nowrap; }
+.rt-close { width: 44px; height: 44px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--muted); cursor: pointer; }
 .rt-close:hover { background: var(--surface); color: var(--ink); border-color: var(--edge); }
-.rt-list summary { cursor: pointer; font: 600 var(--fs-xs)/1 var(--sans); color: var(--ink); padding: 4px 0; }
+.rt-list summary { cursor: pointer; font: 600 var(--fs-sm)/1 var(--sans); color: var(--ink); min-height: 44px; padding: 4px 0; align-content: center; }
 .rt-list { min-width: 0; overflow-wrap: anywhere; }
 .rt-list .dlist { max-height: 240px; overflow: auto; margin-top: 6px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-sm); }
-.rt-empty { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.rt-empty { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+@container range-tray (min-width: 40rem) {
+  .rt-main { grid-template-columns: clamp(16rem, 36%, 24rem) minmax(0, 1fr) auto; grid-template-areas: "slots sum actions"; }
+  .rt-sum { justify-self: center; }
+  .rt-actions { justify-self: end; }
+}
 .cal-range-btn { padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; }
 .cal-range-btn[aria-pressed="true"] { background: var(--blue-wash); color: var(--blue); border-color: var(--blue-bd); }
 .has-range .foot-hint { display: none; }
@@ -1826,15 +1829,7 @@ dialog.qa-sheet[open] { animation: qa-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
   .cal-bar-foot { display: none; }
   .rtray { padding: 10px; scroll-margin-bottom: calc(72px + env(safe-area-inset-bottom)); }
-  .rt-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .rt-slots { grid-column: 1 / -1; }
-  .rt-slot { flex: 1; min-width: 0; min-height: 52px; }
-  .rt-actions { grid-column: 1 / -1; margin-left: 0; }
-  .rt-create { flex: 1; min-height: 44px; justify-content: center; }
-  .rt-close { width: 44px; height: 44px; }
-  .rt-incl { min-height: 44px; }
   .cal-range-btn { min-height: 44px; padding: 0 12px; }
-  .rt-list summary { min-height: 44px; align-content: center; }
   #shareDialog .share-row > * { min-height: 44px; }
   #shareDialog .share-row input { font-size: 16px; }
   #calModCount { flex: 1 0 100%; text-align: left; }

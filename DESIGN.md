@@ -168,7 +168,7 @@ Kích hoạt theo `prefers-color-scheme: dark` (trừ khi chọn Sáng) hoặc `
 ### Hierarchy & Scale
 Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-base` (`14px`), `--fs-md` (`16px`), `--fs-lg` (`18px`), `--fs-xl` (`22px`).
 - **Display** (`--fs-xl` `22px`, `700`, `1.15`, `-0.015em` trên cả desktop và mobile): tiêu đề ứng dụng `Duely` trên command bar.
-- **Figure** (`--fs-xl` `22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); kết quả trong Khoảng ngày cũng dùng `--fs-xl`; đồng hồ chọn giờ dùng `--fs-lg` (`18px`).
+- **Figure** (`--fs-xl` `22px`, `700`, `-0.015em`): số ngày tương đối ở Inspector (`Hôm nay`, `Còn N ngày`, `Qua N ngày`); riêng số ngày trong Khoảng ngày dùng `32px`; đồng hồ chọn giờ dùng `--fs-lg` (`18px`).
 - **Dialog / Section Heading** (`--fs-md` `16px`, `650`): tiêu đề hộp thoại; các input/select trên mobile `< 960px` giữ `16px` (`--fs-md`) chống zoom iOS.
 - **Module Title** (`--fs-base` `14px`, `650`): tiêu đề các thẻ Bento, dải 12 tháng, ngày đang chọn ở Inspector.
 - **Body** (`--fs-base` `14px`, `400`, `1.45`): tên việc, đoạn văn bản, mục cài đặt.
@@ -186,6 +186,7 @@ Thang cỡ chữ trong `:root`: `--fs-xs` (`12px`), `--fs-sm` (`13px`), `--fs-ba
 - **Laptop và tablet ngang (`960–1439px`):** Bento hai cột `280px minmax(0, 1fr)`: cột trái chứa Quá hạn và Danh sách việc, lịch và tray dùng cột còn lại. Bấm ngày mở hộp thoại Chi tiết ngày như desktop.
 - **Ô lịch hẹp (container query `cell`):** `< 150px` ẩn chữ `Gấp`; `< 128px` ẩn thêm giờ (giờ đầy đủ ở Chi tiết ngày). Lưới chia đều bảy cột, khe 1px, ô desktop cao tối thiểu 112px.
 - **Form tạo việc:** Inspector và Quick-Add dùng chung nháp, chọn nhãn bằng chip danh mục và checklist. `Checklist` thu gọn mặc định; khi mở, nút trở thành tiêu đề của khung chứa một dòng nhập và nút `Thêm bước`. Đủ 20 dòng thì nút thêm bị vô hiệu hóa và có lời giải thích tại chỗ; `Ctrl/⌘+Enter` gửi form. Nhãn thông minh `#tag` chỉ nhận nhãn có sẵn; lựa chọn chip được ưu tiên. Form sửa việc giữ bộ nhập nhãn và bước riêng.
+  - `Chi tiết ngày` mở thành hộp thoại modal (`#dayDetailDialog`) khi bấm một ngày: form thêm nhanh hỗ trợ thêm ngày `Bắt đầu` tùy chọn + danh sách việc trong ngày kèm chip `Ngày X/Y · BĐ → Hạn`). Form thêm nhanh thu gọn còn một ô `Thêm vào DD/MM` (Enter để thêm); `Giờ` / `Ưu tiên` / `Nhãn` / nút `Thêm deadline` chỉ mở ra khi form được focus hoặc đã có nháp, thu lại khi focus rời đi mà chưa nhập gì.
 - Trong Chi tiết ngày trên desktop, có thể hoàn tác một lần dòng checklist có nội dung vừa xóa; khi đủ 20 dòng, Hoàn tác dùng một dòng trống, hoặc yêu cầu xóa nội dung một dòng trước nếu không có dòng trống.
 - **Thao tác trên dòng việc (desktop):** `+1 ngày` / `+1 tuần` / `Sửa` / `Xóa` hiện khi rê chuột hoặc có focus trong dòng; `+1 ngày` dời từ ngày hạn hiện tại, kể cả việc quá hạn; bàn phím vẫn Tab tới được; `Xóa` đẩy sang mép phải để khó bấm nhầm.
 - **Mobile (`< 960px`):**
@@ -225,7 +226,7 @@ Chủ yếu phẳng với nền ấm `#F7F7F5` tạo phân lớp tự nhiên v�
 - Lưới Năm (`#yearGrid`) hiển thị đủ 12 tháng với đầy đủ các ngày, chấm màu trạng thái/quá hạn/xong/khoảng (`.ydot`), hỗ trợ điều hướng bàn phím, kéo chuột và `Shift + click` đếm khoảng xuyên tháng.
 
 ### Dialogs
-- `.rtray` (**Khoảng ngày**): ẩn khi chưa chọn, hiện khi chờ mốc, kéo xem trước hoặc đã chốt. Hai ô **Từ/Đến** chọn lại từng mốc. Số ngày đi cùng số tuần và số ngày làm việc (T2–T6); **Tính cả hai đầu** mặc định tắt. Danh sách việc có thể thu gọn; chỉ khoảng đã chốt mới có thể tạo việc. Esc hoặc ✕ bỏ chọn.
+- `.rtray` (**Khoảng ngày**): ẩn khi chưa chọn, hiện khi chờ mốc, kéo xem trước hoặc đã chốt. Hai ô **Từ/Đến** chọn lại từng mốc. Số ngày đi cùng số tuần và số ngày làm việc (T2–T6), tính từ sau mốc đầu đến hết mốc cuối. Danh sách việc có thể thu gọn; chỉ khoảng đã chốt mới có thể tạo việc bằng `+ Deadline`. Esc hoặc ✕ bỏ chọn.
 - `#shareDialog`: mở từ Công cụ, hiển thị bản chụp link chỉ xem để chép hoặc gửi qua ứng dụng; tách biệt với khoảng ngày.
 - `quickAddDialog` (`.qa-sheet`): bottom sheet thêm deadline trên `<960px` (bo góc trên `16px`, hỗ trợ ngày `Bắt đầu` + chế độ khoảng khi tạo từ `.rtray`, nút hành động sticky trên bàn phím ảo).
 - `replanDialog` (`.replan-dlg`): hộp thoại `Lên lại kế hoạch` đi qua từng việc quá hạn với gợi ý ngày (`1`–`4`), hiển thị tải ngày và nút hoàn tác cả phiên.

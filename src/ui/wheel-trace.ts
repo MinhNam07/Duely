@@ -138,6 +138,28 @@ export function createWheelTrace(): WheelTrace | null {
   if (document.body) badge();
   else document.addEventListener("DOMContentLoaded", badge, { once: true });
 
+  // Page-level context, passive so it never changes scrolling: every wheel the
+  // page receives (including ones that never reach the grid) and native scrolls.
+  const gridBox = (): DOMRect | null => document.querySelector(".month-viewport")?.getBoundingClientRect() ?? null;
+  document.addEventListener("wheel", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const r = gridBox();
+    log("docWheel", {
+      dx: round(e.deltaX), dy: round(e.deltaY), c: e.cancelable,
+      inGrid: !!target?.closest(".month-viewport"),
+      target: target ? target.tagName.toLowerCase() + (target.id ? "#" + target.id : "") +
+        (typeof target.className === "string" && target.className ? "." + target.className.trim().split(/\s+/).join(".") : "") : null,
+      x: round(e.clientX), y: round(e.clientY), scrollY: round(scrollY), scrollX: round(scrollX),
+      grid: r ? [round(r.top), round(r.bottom), round(innerHeight)] : null,
+    }, e.timeStamp);
+  }, { capture: true, passive: true });
+  let lastScroll = -Infinity;
+  addEventListener("scroll", (e) => {
+    if (e.timeStamp - lastScroll < 16) return; // About one entry per frame.
+    lastScroll = e.timeStamp;
+    log("scroll", { scrollY: round(scrollY), scrollX: round(scrollX) }, e.timeStamp);
+  }, { capture: true, passive: true });
+
   console.info("[wheeltrace] bật. Dùng __wheelTrace.mark(nhãn), .summary(), .copy(), .download(), .clear()");
   return { log, snap };
 }

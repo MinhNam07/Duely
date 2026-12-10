@@ -8,7 +8,7 @@
 - Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Thứ Hai) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
 - Điều hướng tháng/năm ngay đầu lịch (`‹ Trước`, popover chọn nhanh Tháng/Năm, `Sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
 - Dải mật độ 12 tháng ở chế độ Tháng giúp quan sát phân bổ deadline theo từng tháng trong năm; bấm tiêu đề tháng ở Xem Năm hoặc ô tháng trên dải mật độ để nhảy thẳng về tháng đó.
-- **Khoảng ngày**: dùng `Chọn khoảng`, giữ `Shift` + click hoặc kéo qua hai mốc trên lịch (kể cả xuyên tháng trong Xem Năm) để mở tray ngay dưới lịch. Bấm Từ/Đến để chọn lại một mốc; tray đếm ngày, tuần và ngày làm việc (T2–T6), có tùy chọn tính cả hai đầu và danh sách việc trong khoảng. Bấm ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
+- **Khoảng ngày**: dùng `Chọn khoảng`, giữ `Shift` + click hoặc kéo qua hai mốc trên lịch (kể cả xuyên tháng trong Xem Năm) để mở tray ngay dưới lịch. Bấm Từ/Đến để chọn lại một mốc; tray đếm ngày, tuần và ngày làm việc (T2–T6) từ sau mốc đầu đến hết mốc cuối, và hiển thị danh sách việc trong khoảng. Bấm `+ Deadline` hoặc ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
 
 ### 2. Quản lý Deadline (v2)
 - Thêm, sửa, đánh dấu hoàn thành, dời ngày hoặc xóa deadline; mỗi mục hỗ trợ tên việc, ngày bắt đầu tùy chọn (`startDate`), hạn chót (`date`), giờ đến hạn (`HH:MM`), mức ưu tiên (`Thường` / `Gấp`) và nhãn. Việc kéo dài nhiều ngày hiển thị nhãn tiến độ (`BĐ`, `Ngày X/Y`, `Hạn`) nhưng chỉ tính 1 lần trong các bộ đếm theo hạn chót.
@@ -28,6 +28,7 @@
 - **Desktop (`>= 1440px`)**: bố cục Bento hai cột (280px Quá hạn & Danh sách việc | Lịch) + dải 12 tháng; cột trái thu gọn được.
 - **Laptop & tablet ngang (`960px–1439px`)**: 2 cột — Quá hạn & Danh sách việc bên trái; lịch bên phải, tray Khoảng ngày chỉ hiện dưới lưới khi đang chọn hoặc đã có khoảng.
 - **Mobile (`< 960px`)**: thanh điều hướng đáy 4 nút (`Lịch` / `Việc` / `+ Mới` / `Công cụ`) cùng bottom sheet thêm nhanh.
+- **Chi tiết ngày**: bấm một ngày mở hộp thoại Chi tiết ngày (desktop) hoặc bottom sheet (mobile).
 
 ### 5. Lưu trữ, Chia sẻ & Offline PWA
 - **Lưu cục bộ (`localStorage`)**:

@@ -3,7 +3,6 @@ import { $, el, isMobile, svgIcon } from "./dom";
 import { renderDenseRow } from "./task-row";
 import type { UiContext } from "./ui-context";
 
-const INCLUSIVE_KEY = "duely.range.inclusive";
 const LIST_KEY = "duely.range.listOpen";
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -18,7 +17,6 @@ function writeFlag(key: string, v: boolean): void {
   try { localStorage.setItem(key, v ? "1" : "0"); } catch { /* chỉ trong phiên */ }
 }
 
-let inclusive = readFlag(INCLUSIVE_KEY, false);
 let listOpen = readFlag(LIST_KEY, true);
 const slotDate = (k: string) => shortDow(k) + ", " + fmt(k).slice(0, 5);
 const slotYear = (k: string) => String(parse(k).getFullYear());
@@ -61,9 +59,9 @@ function updateSummary(summary: HTMLElement, range: [string, string] | null, hin
     return;
   }
   const [start, end] = range;
-  const n = diff(start, end) + Number(inclusive);
+  const n = diff(start, end);
   const weeks = Math.floor(n / 7), days = n % 7;
-  const work = countWeekdays(inclusive ? start : addDays(start, 1), end);
+  const work = countWeekdays(addDays(start, 1), end);
   const prefix = weeks ? `${weeks} tuần${days ? ` ${days} ngày` : ""} · ` : "";
   summary.replaceChildren(
     el("strong", { class: "rt-count" }, String(n), el("span", { text: " ngày" })),
@@ -101,32 +99,15 @@ export function renderRangeTray(ctx: UiContext): void {
     ? "Bấm ngày cuối trên lịch." : "Bấm ngày đầu trên lịch, rồi ngày cuối.";
   updateSummary(summary, r, hint);
 
-  const toggle = canPick
-    ? el(
-        "label",
-        { class: "rt-incl" },
-        el("input", {
-          type: "checkbox",
-          checked: inclusive ? true : null,
-          onchange: (e: Event) => {
-            inclusive = (e.target as HTMLInputElement).checked;
-            writeFlag(INCLUSIVE_KEY, inclusive);
-            updateSummary(summary, r, hint);
-          },
-        }),
-        el("span", { text: "Tính cả hai đầu" }),
-      )
-    : null;
-
   const actions = el(
     "div",
     { class: "rt-actions" },
     r && canPick && !s.readonly
       ? el(
           "button",
-          { type: "button", class: "cbtn cbtn-pri rt-create", onclick: () => ctx.actions.openQuickAdd(false, r) },
+          { type: "button", class: "cbtn cbtn-pri rt-create", "aria-label": "Thêm deadline cho khoảng", onclick: () => ctx.actions.openQuickAdd(false, r) },
           svgIcon("plus", 14),
-          el("span", { text: "Tạo việc cho khoảng" }),
+          el("span", { text: "Deadline" }),
         )
       : null,
     el(
@@ -148,7 +129,6 @@ export function renderRangeTray(ctx: UiContext): void {
   }
   for (const child of Array.from(main.children)) if (child !== summary) child.remove();
   main.prepend(slots);
-  if (toggle) main.append(toggle);
   main.append(actions);
 
   let listEl: HTMLElement | null = null;
