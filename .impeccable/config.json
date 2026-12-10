@@ -11,6 +11,87 @@
         ],
         "createdAt": "2026-11-27T09:08:46.378Z",
         "reason": "user confirmed: keep .c-row 3px tag-color left border on calendar rows (2026-11-27)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4049-1796817661/content/o-ngay-le-am.html"
+        ],
+        "createdAt": "2026-12-09T12:02:48.439Z",
+        "reason": "Claude's call: throwaway brainstorm mockup copying Duely's existing day-cell styles (c-row left border, 10.5-12px cell text) to compare layouts; never shipped"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4049-1796817661/content/o-ngay-le-am.html"
+        ],
+        "createdAt": "2026-12-09T12:02:48.453Z",
+        "reason": "Claude's call: throwaway brainstorm mockup copying Duely's existing day-cell styles (c-row left border, 10.5-12px cell text) to compare layouts; never shipped"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4049-1796817661/content/o-ngay-le-am.html"
+        ],
+        "createdAt": "2026-12-09T12:02:48.466Z",
+        "reason": "Claude's call: throwaway brainstorm mockup copying Duely's existing day-cell styles (c-row left border, 10.5-12px cell text) to compare layouts; never shipped"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4049-1796817661/content/mau-le-v2.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.358Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/4049-1796817661/content/mau-le-v2.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.371Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/13567-1796840474/content/mau-le-v2.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.385Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/13567-1796840474/content/mau-le-v2.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.398Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/13567-1796840474/content/mau-le-v3.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.412Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".superpowers/brainstorm/13567-1796840474/content/mau-le-v3.html"
+        ],
+        "createdAt": "2026-12-09T18:22:03.425Z",
+        "reason": "Claude's call: throwaway brainstorm color mockup copying Duely's existing day-cell styles; never shipped"
       }
     ]
   }
