@@ -1,4 +1,5 @@
 import { addDays, countWeekdays, diff, fmt, overlapsRange, parse, shortDow, sortAgenda } from "../../shared/logic";
+import { countWorkdays } from "../../shared/holidays-vn";
 import { $, el, isMobile, svgIcon } from "./dom";
 import { renderDenseRow } from "./task-row";
 import type { UiContext } from "./ui-context";
@@ -63,11 +64,14 @@ function updateSummary(summary: HTMLElement, range: [string, string] | null, hin
   const [start, end] = range;
   const n = diff(start, end) + Number(inclusive);
   const weeks = Math.floor(n / 7), days = n % 7;
-  const work = countWeekdays(inclusive ? start : addDays(start, 1), end);
+  const from = inclusive ? start : addDays(start, 1);
+  const work = countWeekdays(from, end);
+  const workVn = countWorkdays(from, end);
   const prefix = weeks ? `${weeks} tuần${days ? ` ${days} ngày` : ""} · ` : "";
+  const extra = workVn !== work ? `, ${workVn} ngày nếu trừ lễ` : "";
   summary.replaceChildren(
     el("strong", { class: "rt-count" }, String(n), el("span", { text: " ngày" })),
-    el("span", { class: "rt-meta", text: prefix + work + " ngày làm việc" }),
+    el("span", { class: "rt-meta", text: prefix + work + " ngày làm việc" + extra }),
   );
 }
 

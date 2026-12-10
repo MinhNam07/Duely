@@ -1,7 +1,7 @@
 // Ngày lễ Việt Nam: danh sách lễ cố định (dương và âm) + bảng lịch nghỉ thực tế từng năm.
 // Tính ngay trên máy; không phải dữ liệu người dùng (không đồng bộ, không xuất).
 
-import { addDays } from "./logic";
+import { addDays, parse, validKey } from "./logic";
 import { solarToLunar } from "./lunar";
 
 export type HolidayKind = "off" | "obs" | "work";
@@ -159,3 +159,15 @@ export function holidaysOf(k: string): Holiday[] {
 }
 
 export const isOffDay = (k: string): boolean => holidaysOf(k).some((h) => h.kind === "off");
+
+/** Số ngày làm việc trong [a, b] theo lịch công chức: T2–T6 trừ ngày nghỉ lễ, cộng ngày làm bù. */
+export function countWorkdays(a: string, b: string): number {
+  if (!validKey(a) || !validKey(b)) return 0;
+  let n = 0;
+  for (let k = a; k <= b; k = addDays(k, 1)) {
+    const dow = parse(k).getDay();
+    const weekday = dow !== 0 && dow !== 6;
+    if (holidaysOf(k).some((h) => h.kind === "work") || (weekday && !isOffDay(k))) n++;
+  }
+  return n;
+}
