@@ -23,6 +23,8 @@ colors:
   urgent-bd: "#F1DDBF"
   ok: "#0D6E60"
   ok-wash: "#ECF7F3"
+  holiday: "#B5402A"
+  holiday-wash: "#FFEDE8"
   solid-blue: "#1F6FC5"
   solid-blue-hover: "#1A5FAA"
   solid-ov: "#B83A35"
@@ -152,6 +154,7 @@ Không gian điều phối deadline tĩnh tại trên nền giấy ấm `#F7F7F5
 - **Đỏ quá hạn** (`#B83A35`, nền `#FDF2F2`, viền `#F2B8B5`, nền đặc `--solid-ov`: `#B83A35` / hover `#9E2F2A`): thẻ cảnh báo quá hạn, viền nút `Lên lại kế hoạch` (nút nền trắng, chữ thường, không báo động), badge `!N`, dòng quá hạn, banner lỗi. Quá hạn giữ độ nổi bật rõ ràng ("ồn ào") để không bị bỏ sót.
 - **Hổ phách Gấp** (`#A65A0B`, nền `#FDF6EC`, viền `#F1DDBF`): nhãn `Gấp` cho deadline ưu tiên cao chưa hoàn thành, cảnh báo sao lưu quá hạn (`.stale`), và cảnh báo link chia sẻ.
 - **Xanh ngọc Hoàn thành** (`#0D6E60`, nền `#ECF7F3`): chỉ số `Đã xong` và dấu tích hoàn thành.
+- **San hô ngày lễ** (`--hol` `#B5402A`, nền `--hol-wash` `#FFEDE8`; tối `#F08C76` / `#3A211C`): tô nền cả ô ngày nghỉ lễ (lịch Tháng và Năm), tên lễ ở đáy ô, ngày âm mùng 1 và rằm, nhãn `Ngày nghỉ` trong Chi tiết ngày. Không dùng cam vì nền cam gần như trùng `--urg-wash` của `Gấp` và nhãn mặc định `Tài chính`. Nền khoảng ngày, viền ngày chọn và viên số hôm nay luôn đè lên nền lễ. Ngày kỷ niệm (không nghỉ) và `Làm bù` chỉ có chữ `--muted` ở đáy ô; ngày âm thường trong ô ngày nghỉ dùng `--muted` để đạt tương phản 4.5:1.
 - **Nền đảo** (`--inv-bg` / `--inv-fg`: `#37352F` / `#FFFFFF`; tối `#E6E4DF` / `#191918`): dùng cho banner chỉ-xem (`#banner`) và toast trạng thái (`.statusbar.has-msg`).
 
 ### Dark Mode ("giấy đêm")

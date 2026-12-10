@@ -18,6 +18,8 @@ import { $, chevronIcon, el, isMobile, mqCompact, setRefocus, svgIcon, warnIcon 
 import type { UiContext } from "./ui-context";
 import { createWheelTrace } from "./wheel-trace";
 import { openDayDetail } from "./sidebar";
+import { dayHolidayView, holidayAria } from "./holiday-view";
+import { holidaysOf, isOffDay } from "../../shared/holidays-vn";
 
 function dayTitles(list: ReturnType<typeof sortDay>): string {
   const titles: string[] = [];
@@ -80,6 +82,8 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
       if (list.length) cls.push("has-items");
       if (hasSpan) cls.push("has-span");
       if (info.overdue) cls.push("has-ov");
+      if (isOffDay(k)) cls.push("hol-off");
+      const hol = holidaysOf(k)[0];
 
       cells.push(
         el(
@@ -91,8 +95,10 @@ export function renderYearGrid(ctx: UiContext, s: ControllerState, r: [string, s
             tabindex: k === focusKey ? "0" : "-1",
             "aria-label":
               longFmt(k) +
+              holidayAria(k) +
               (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
               (info.overdue ? ", " + info.overdue + " quá hạn" : ""),
+            title: hol ? hol.name : false,
             "aria-pressed": (r ? k === r[0] || k === r[1] : k === s.sel) ? "true" : "false",
             "aria-current": k === s.T ? "date" : false,
             onclick: (e: MouseEvent) => handleDayClick(ctx, k, e),
@@ -187,8 +193,10 @@ function renderMonthCells(
     const d = parse(k);
     const list = sortDay(ctx.ctrl.listOf(k));
     const info = dayInfo(list, s.T, s.NOW);
+    const hv = dayHolidayView(k);
 
     const cls = [interactive ? "cell" : "month-face"];
+    if (hv.offday) cls.push("hol-off");
     if (d.getMonth() !== view.m) cls.push("other");
     if (k === s.T) cls.push("today");
     if ((r ? k === r[0] || k === r[1] : k === s.sel)) cls.push("sel");
@@ -236,6 +244,7 @@ function renderMonthCells(
           tabindex: k === fKey ? "0" : "-1",
           "aria-label":
             longFmt(k) +
+            hv.aria +
             (info.total ? ", " + info.total + " mục" + dayTitles(list) : "") +
             (info.overdue ? ", " + info.overdue + " quá hạn" : "") +
             (!s.readonly && k === s.sel ? ", bấm N để thêm việc" : ""),
@@ -249,9 +258,15 @@ function renderMonthCells(
           el("span", { class: "c-num", text: d.getDate() }),
           el(
             "span",
-            { style: "display:inline-flex;align-items:center;gap:4px;" },
+            { class: "c-head-end" },
+            el(
+              "span",
+              { class: "c-lunar" + (hv.lunar.accent ? " is-accent" : ""), "aria-hidden": "true" },
+              hv.lunar.text,
+              hv.lunar.leap ? el("span", { class: "c-lunar-leap", text: "N" }) : null,
+            ),
             info.overdue
-              ? el("span", { class: "c-ov", text: "!" + (info.overdue > 9 ? "9+" : info.overdue) })
+              ? el("span", { class: "c-ov" }, "!", el("span", { class: "c-ov-n", text: info.overdue > 9 ? "9+" : String(info.overdue) }))
               : null,
             interactive && !s.readonly
               ? el(
@@ -297,6 +312,14 @@ function renderMonthCells(
                 }),
               ),
               list.length > 3 ? el("span", { class: "cd-more", text: "+" + (list.length - 3) }) : null,
+            )
+          : null,
+        hv.foot
+          ? el(
+              "span",
+              { class: "c-hol c-hol-" + hv.foot.kind, "aria-hidden": "true" },
+              el("span", { class: "c-hol-full", text: hv.foot.name }),
+              el("span", { class: "c-hol-short", text: hv.foot.short }),
             )
           : null,
       ),

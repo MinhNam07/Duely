@@ -16,6 +16,8 @@ import { buildTimeBox, parseTypedTime, setTimeInvalid } from "./clock";
 import { $, el, svgIcon, warnIcon } from "./dom";
 import { bindCreateShortcut, collectSteps, createChecklist, createErrorState, createTagField, recurrenceSelect, renderDenseRow } from "./task-row";
 import type { UiContext } from "./ui-context";
+import { holidaysOf, type HolidayKind } from "../../shared/holidays-vn";
+import { lunarLong, solarToLunar } from "../../shared/lunar";
 
 export function quickAddHints(input: HTMLInputElement, ctx: UiContext, baseDate: () => string): () => void {
   const hints = el("div", { class: "qa-hint-chips", role: "group", "aria-label": "Gợi ý nhập thông minh" });
@@ -378,6 +380,21 @@ export function renderDayDetailDialog(ctx: UiContext): void {
   }
 
   $("dayDlgTitle").textContent = longFmt(s.sel);
+  $("dayDlgLunar").textContent = lunarLong(solarToLunar(s.sel));
+  const hols = holidaysOf(s.sel);
+  const holList = $("dayDlgHolidays");
+  holList.replaceChildren(
+    ...hols.map((h) =>
+      el(
+        "li",
+        { class: "day-dlg-hol" },
+        el("span", { class: "day-dlg-hol-name", text: h.name }),
+        el("span", { class: "day-dlg-hol-kind is-" + h.kind, text: HOL_KIND_LABEL[h.kind] }),
+        h.kind !== "work" ? el("p", { class: "day-dlg-hol-note", text: h.note }) : null,
+      ),
+    ),
+  );
+  holList.hidden = !hols.length;
   const relative = $("dayDlgRel");
   relative.textContent = rel;
   relative.className = "insp-rel" + (off < 0 ? (dayList.some((it) => !it.done) ? " past ov" : " past") : "");
@@ -387,6 +404,8 @@ export function renderDayDetailDialog(ctx: UiContext): void {
   $("dayDlgEmpty").hidden = !!dayList.length;
   $("dayDlgFormHost").replaceChildren(...(form ? [form] : []));
 }
+
+const HOL_KIND_LABEL: Record<HolidayKind, string> = { off: "Ngày nghỉ", obs: "Ngày kỷ niệm", work: "Làm bù" };
 
 export function openDayDetail(ctx: UiContext, date: string): void {
   ctx.ctrl.gotoDate(date);

@@ -184,11 +184,12 @@
   <div id="dayDlgHandle" class="day-dlg-handle" aria-hidden="true"></div>
   <header class="day-dlg-head">
     <button id="dayDlgPrev" type="button" aria-label="Ngày trước">‹</button>
-    <div class="day-dlg-heading"><h2 id="dayDlgTitle"></h2><span id="dayDlgRel" class="insp-rel"></span></div>
+    <div class="day-dlg-heading"><h2 id="dayDlgTitle"></h2><span id="dayDlgRel" class="insp-rel"></span><p id="dayDlgLunar" class="day-dlg-lunar"></p></div>
     <button id="dayDlgNext" type="button" aria-label="Ngày sau">›</button>
     <button id="dayDlgClose" type="button" aria-label="Đóng">✕</button>
   </header>
   <div id="dayDlgBody" class="day-dlg-body">
+    <ul id="dayDlgHolidays" class="day-dlg-hols" hidden></ul>
     <ul id="dayDlgList" class="dlist" data-where="day"></ul>
     <div id="dayDlgEmpty" class="day-dlg-empty empty-box" data-where="day" tabindex="-1" hidden>
       <svg width="42" height="42" viewBox="0 0 42 42" fill="none" aria-hidden="true"><circle cx="21" cy="15" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M21 5v3M10 15H7m28 0h-3M13 7l2 2m14-2-2 2M7 32c5-6 10-6 14 0 4-6 9-6 14 0M9 35h24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>

@@ -7,6 +7,7 @@
 ### 1. Lịch tháng, Xem năm & Điều hướng nhanh
 - Chuyển đổi nhanh giữa **Tháng** (lưới 7 cột bắt đầu từ Thứ Hai) và **Năm** (lưới 12 tháng đầy đủ các ngày, phím tắt `V`) ngay đầu thẻ lịch.
 - Điều hướng tháng/năm ngay đầu lịch (`‹ Trước`, popover chọn nhanh Tháng/Năm, `Sau ›`, nút `Hôm nay`), kèm phím tắt `[` / `PageUp`, `]` / `PageDown`, `T` (hôm nay), `N` (thêm việc), `/` (tìm kiếm), `Esc` (thoát chỉnh sửa/xóa khoảng), và phím mũi tên di chuyển ngày trên lưới.
+- **Lịch âm & ngày lễ Việt Nam**: mỗi ô hiện ngày âm (mùng 1 và rằm tô màu), ngày nghỉ lễ tô nền san hô kèm tên lễ, ngày kỷ niệm ghi chữ xám; lịch Năm tô ngày nghỉ; Chi tiết ngày có ngày âm đầy đủ và giới thiệu lễ. Lịch nghỉ theo thông báo hằng năm của Bộ Nội vụ (`shared/holidays-vn.ts`).
 - Dải mật độ 12 tháng ở chế độ Tháng giúp quan sát phân bổ deadline theo từng tháng trong năm; bấm tiêu đề tháng ở Xem Năm hoặc ô tháng trên dải mật độ để nhảy thẳng về tháng đó.
 - **Khoảng ngày**: dùng `Chọn khoảng`, giữ `Shift` + click hoặc kéo qua hai mốc trên lịch (kể cả xuyên tháng trong Xem Năm) để mở tray ngay dưới lịch. Bấm Từ/Đến để chọn lại một mốc; tray đếm ngày, tuần và ngày làm việc (T2–T6) từ sau mốc đầu đến hết mốc cuối, và hiển thị danh sách việc trong khoảng. Bấm `+ Deadline` hoặc ngày được tô trong khoảng mở Quick-Add với hai mốc điền sẵn, chọn tạo **1 việc kéo dài (`startDate → date`)** hoặc **mỗi ngày 1 việc** (tối đa 60 ngày, 1 lần Hoàn tác); bấm ngoài khoảng chỉ bỏ chọn.
 
